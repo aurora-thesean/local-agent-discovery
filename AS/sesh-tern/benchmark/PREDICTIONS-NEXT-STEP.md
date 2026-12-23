@@ -84,3 +84,12 @@ Changed once more before any answer from gpt-oss-20b was recorded: the message
 now says to use CommonJS and to change no other file. The first run was stopped
 after eleven minutes, because the model was searching the folder for an export
 style that the made-up files don't show.
+
+## The time limit was raised after one run
+
+The first **plain** run was cut off at 20 minutes, with no file written. Codex
+had spent four minutes reading the session and almost eight compacting it. That
+says how slow this machine is and nothing about what the model can do, so the
+limit is now 45 minutes for every run. The cut-off run is kept in
+`results/harness-gpt-oss-20b-20-minutes.jsonl`. No other inherited job had been
+answered by then.

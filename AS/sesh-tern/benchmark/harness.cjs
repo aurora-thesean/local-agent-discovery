@@ -486,7 +486,7 @@ async function main() {
       budget: { type: 'string', default: '3000' },
       window: { type: 'string', default: '16384' },
       limit: { type: 'string', default: '9000' },
-      minutes: { type: 'string', default: '20' },
+      minutes: { type: 'string', default: '45' },
     },
   });
   if (positionals[0] === 'table') return printTable(values.label);
