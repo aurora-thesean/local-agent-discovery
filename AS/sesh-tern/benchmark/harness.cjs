@@ -20,6 +20,7 @@ const { TASKS, makeTaskSession, rulesOf } = require('./tasks.cjs');
 const { gradeCode } = require('./grade-code.cjs');
 const { toCodex } = require('./make-sessions.cjs');
 const { RESULTS, addLine, load, readLines } = require('./run.cjs');
+const { createChat } = require('../lib/chat.cjs');
 const { buildContext, rebuild } = require('../lib/context.cjs');
 
 // Tools and texts that a coding job doesn't need, so a small model reads less.
@@ -248,23 +249,11 @@ const WAYS = {
     const doc = await load(
       lines.map((line) => JSON.stringify(line)).join('\n') + '\n',
     );
-    const ask = async (messages) => {
-      const response = await fetch(
-        `http://127.0.0.1:${port}/v1/chat/completions`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            model,
-            messages,
-            max_tokens: 3000,
-            temperature: 0,
-          }),
-        },
-      );
-      const [choice] = (await response.json()).choices;
-      return { text: choice.message.content };
-    };
+    const ask = createChat({
+      endpoint: `http://127.0.0.1:${port}/v1`,
+      model,
+      maxTokens: 3000,
+    });
     await rebuild(doc, { ask, model, budget });
     const { messages } = buildContext(doc, { budget, prompt: task.next });
     return {
