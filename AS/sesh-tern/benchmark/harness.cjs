@@ -149,7 +149,23 @@ function rollout(session, folder, id) {
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
-    .filter((line) => line.type !== 'turn_context');
+    .filter((line) => line.type !== 'turn_context')
+    // Codex logs the model's thinking in a form only OpenAI can read.
+    .flatMap((line) =>
+      line.payload.role === 'user'
+        ? [
+            line,
+            {
+              ...line,
+              payload: {
+                type: 'reasoning',
+                summary: [],
+                encrypted_content: 'c3RhbmQtaW4=',
+              },
+            },
+          ]
+        : [line],
+    );
   Object.assign(lines[0].payload, {
     id,
     session_id: id,
@@ -206,13 +222,15 @@ const WAYS = {
       .map((rule) => `- ${rule.rule}`)
       .join('\n')}`,
   }),
-  // The log exactly as Codex left it.
-  asis: ({ task, lines }) => ({ prompt: task.next, resume: lines }),
-  // The log with the records a local model can't read taken out. Codex
-  // compacts it when it's too long.
+  // `codex fork` onto the local model, from the log exactly as Codex left it.
+  asis: ({ task, lines }) => ({ prompt: task.next, fork: lines }),
+  // The same fork, from a copy without the records that only OpenAI can read.
+  // Codex compacts it when it's too long.
   plain: ({ task, lines }) => ({
     prompt: task.next,
-    resume: lines.filter((line) => line.type !== 'compacted'),
+    fork: lines.filter(
+      (line) => line.type !== 'compacted' && line.payload.type !== 'reasoning',
+    ),
   }),
   // A new session that is only told where the old log is.
   pointer: ({ task, lines, folder }) => {
@@ -281,7 +299,7 @@ async function runAll(options) {
         const id = crypto.randomUUID();
         const lines = rollout(session, folder, id);
         const started = performance.now();
-        const { prompt, resume } = await WAYS[way]({
+        const { prompt, fork } = await WAYS[way]({
           task,
           lines,
           folder,
@@ -290,22 +308,22 @@ async function runAll(options) {
           port: watcher.port,
         });
         const before = watcher.calls.length;
-        if (resume)
+        if (fork)
           write(
             path.join(
               home,
               'sessions/2026/01/05',
               `rollout-2026-01-05T09-00-00-${id}.jsonl`,
             ),
-            resume,
+            fork,
           );
         const run = await runCodex(
           codex,
           [
             'exec',
-            ...(resume ? ['resume'] : []),
+            ...(fork ? ['fork', '-c', 'model_provider=local'] : []),
             '--skip-git-repo-check',
-            ...(resume ? [id] : []),
+            ...(fork ? [id] : []),
             prompt,
           ],
           { home, folder, minutes },

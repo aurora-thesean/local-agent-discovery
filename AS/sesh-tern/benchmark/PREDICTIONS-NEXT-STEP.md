@@ -54,3 +54,13 @@ Eight jobs are few. A difference of one or two means nothing.
 
 If 5 holds, `rebuild` has no reason to exist for Codex sessions, and the README
 should say so.
+
+## Changed before any inherited job was answered
+
+Written on 2026-12-23, after one answer to **rules** and none to the ways that
+inherit something. Codex 0.180.0 refuses to resume a session with another
+provider: "Cannot change this thread's model provider". `codex fork` allows it,
+so **asis** and **plain** fork the session instead. The made-up logs now also
+hold encrypted reasoning, as real ones do, and **plain** leaves that out too.
+llama-server refused both kinds of record when they were tried by hand, so
+prediction 1 is already known to hold.
