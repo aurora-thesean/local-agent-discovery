@@ -10,6 +10,9 @@ const readline = require('node:readline');
 const CODEX_SUMMARY_PREFIX =
   'Another language model started to solve this problem and produced a summary';
 
+// What sesh-nautilus puts in front of a message that Codex kept.
+const NAUTILUS_PREFIX = '[sesh-nautilus: verbatim content';
+
 function count(lost, key, n = 1) {
   if (n > 0) lost[key] = (lost[key] || 0) + n;
 }
@@ -210,6 +213,8 @@ function claudeMainLine(records, lost) {
   for (const record of records) if (onLine.has(record.uuid)) note(record);
   return records.filter((record, index) => {
     if (onLine.has(record.uuid) || index < brokenAt) return true;
+    // sesh-nautilus adds its boundaries by position, without parent links.
+    if (record.parentUuid === undefined) return true;
     if (record.message?.id && messageIds.has(record.message.id)) {
       note(record);
       return true;
@@ -263,6 +268,9 @@ async function readClaude(file) {
         summaryState: 'readable',
       });
       boundary = null;
+    } else if (boundary && textOf(content, {}).startsWith(NAUTILUS_PREFIX)) {
+      const text = textOf(content, lost);
+      boundary.kept.push({ role: 'user', text: text.replace(/^.*\n\n/, '') });
     } else if (record.type === 'user') {
       boundary = null;
       const parts = Array.isArray(content)

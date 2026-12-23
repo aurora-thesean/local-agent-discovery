@@ -182,15 +182,15 @@ function buildContext(doc, { budget, prompt, lineage = true }) {
     };
   }
 
-  // Start from the newest summary that can be read. If the newest compaction
-  // has none, the recorded steps since the last readable one stand in for it.
+  // The newest summary that can be read opens the context. Recorded steps then
+  // fill it from the end, reaching back past a compaction when there's room.
   const from = Math.max(
     0,
     windows.findLastIndex((window) => summaryOf(window)),
   );
   const { opening } = windows[from];
   const own = opening?.compaction.extensions?.[NAMESPACE] || {};
-  const live = windows.slice(from).flatMap((window) => window.steps);
+  const steps = windows.flatMap((window) => window.steps);
   const unread = windows.length - 1 - from;
 
   const notes = [
@@ -214,7 +214,7 @@ function buildContext(doc, { budget, prompt, lineage = true }) {
     );
   left -= sizeOf([{ content: notes.join('\n') }]);
 
-  const { picked, used } = newestThatFit(live, Math.floor(left * 0.8));
+  const { picked, used } = newestThatFit(steps, Math.floor(left * 0.8));
   left -= used;
 
   // What the source carried over word for word, unless it's already there.
@@ -244,7 +244,7 @@ function buildContext(doc, { budget, prompt, lineage = true }) {
       summary: summary ? own.summary_state || 'readable' : 'none',
       kept_messages: kept.length,
       steps_included: picked.length,
-      steps_total: windows.flatMap((window) => window.steps).length,
+      steps_total: steps.length,
       estimated_tokens: budget - left,
     },
   };

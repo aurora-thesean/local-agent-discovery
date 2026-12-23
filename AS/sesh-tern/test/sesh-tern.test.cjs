@@ -216,6 +216,42 @@ test('Claude Code: parallel calls stay, abandoned branches go', async (t) => {
   });
 });
 
+test('a session repaired by sesh-nautilus keeps its boundaries', async (t) => {
+  const {
+    ClaudeBoundaryInserter,
+  } = require('../../sesh-nautilus/lib/boundary-reconstruction.cjs');
+  const at = (second) => ({ timestamp: `2026-01-01T00:00:0${second}Z` });
+  const flat = save(t, [
+    claude('user', 'u1', null, 'start', { record: at(1) }),
+    claude('user', 'u2', 'u1', 'go on', { record: at(3) }),
+  ]);
+  const repaired = `${flat}.repaired`;
+  await new ClaudeBoundaryInserter().insertBoundaries(
+    flat,
+    [
+      {
+        ...at(2),
+        opaqueCount: 1,
+        readableMessages: [
+          { role: 'user', text: 'start' },
+          { role: 'developer', text: 'house style\n\nshort lines' },
+        ],
+      },
+    ],
+    repaired,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const { trajectory, steps } = (await toDoc(repaired)).trajectories[0];
+  assert.equal(steps.length, 3);
+  const own = steps[1].compaction.extensions[OWN];
+  assert.equal(own.summary_state, 'encrypted');
+  assert.deepEqual(own.kept_step_ids, [1]);
+  assert.equal(own.kept_text[0].text, 'house style\n\nshort lines');
+  assert.deepEqual(trajectory.extensions[OWN].not_carried, {
+    'encrypted summaries': 1,
+  });
+});
+
 // ---- Context ----
 
 test('context stays within budget and says what it left out', async (t) => {
