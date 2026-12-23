@@ -45,6 +45,8 @@ concept, one concrete class per target harness.
   verified empirically against a live installation: `'-' + cwd.replace(/[^a-zA-Z0-9]/g, '-')`.
   The leading `-` is not part of the character-replace pass; Claude appears
   to POSIX-ify the path (an implicit leading separator) before slugging it.
+  A Linux or macOS path already starts with that separator, so nothing is
+  added there: `/home/user` becomes `-home-user`.
 - **`deliver(sessionFile, cwd, sessionId)`** — creates that directory if
   needed, copies the session file in as `<sessionId>.jsonl`. Refuses to run
   if source and destination resolve to the same file (a no-op copy-onto-self
