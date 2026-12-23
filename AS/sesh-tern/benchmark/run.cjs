@@ -46,9 +46,11 @@ function grade(question, reply) {
       `(^|[^A-Za-z0-9])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9])`,
       'i',
     ).test(reply);
+  // An option named without its dashes is still the right option.
+  const answer = question.answer.replace(/^--/, '');
   if (question.stale && has(question.stale))
-    return has(question.answer) ? 'unclear' : 'stale';
-  if (has(question.answer)) return 'right';
+    return has(answer) ? 'unclear' : 'stale';
+  if (has(answer)) return 'right';
   return has('unknown') ? 'unknown' : 'wrong';
 }
 
@@ -165,7 +167,20 @@ async function askAll({ ask, model, label, budget }) {
 }
 
 function printTable(label) {
-  const rows = readLines(path.join(RESULTS, `answers-${label}.jsonl`));
+  // Graded afresh from the saved replies, so a fairer rule reaches old rows.
+  const rows = readLines(path.join(RESULTS, `answers-${label}.jsonl`)).map(
+    (row) => {
+      const { questions } = makeSession(row.seed);
+      const answers = row.answers.map((given) => ({
+        ...given,
+        grade: grade(
+          questions.find((question) => question.id === given.id),
+          given.reply,
+        ),
+      }));
+      return { ...row, answers };
+    },
+  );
   const order = [
     'flat',
     'encrypted',
