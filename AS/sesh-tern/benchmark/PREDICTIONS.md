@@ -13,3 +13,13 @@ first answer was collected. The results are in [RESULTS.md](RESULTS.md).
 4. **readable** does at least as well as **rebuilt**.
 5. **whole** reads three times as much. It should know everything, but a small
    model may still give the old port.
+
+## Added later
+
+Written on 2026-12-23 after seeing the first model's answers for six sessions,
+but before any answer of this kind.
+
+6. **by size** throws the compactions away and has the same model summarise
+   pieces cut by length. It should come close to **rebuilt**, because most of
+   what **rebuilt** gains comes from summarising at all. If it scores the same,
+   knowing the real boundaries didn't matter in this test.

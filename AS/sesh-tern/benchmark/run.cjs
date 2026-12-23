@@ -5,7 +5,7 @@
 //   node benchmark/run.cjs answers   --endpoint URL --model NAME --label LABEL
 //
 // "summaries" plays the source agent: it compacts each made-up session the
-// way an agent does and saves the result. "answers" moves every session five
+// way an agent does and saves the result. "answers" moves every session six
 // ways and asks the same questions. Both add to benchmark/results/ and skip
 // what is already there, so a stopped run can be started again.
 const fs = require('node:fs');
@@ -15,7 +15,7 @@ const { parseArgs } = require('node:util');
 const { makeSession, toCodex, transcript } = require('./make-sessions.cjs');
 const { readers } = require('../lib/read.cjs');
 const atif = require('../lib/atif.cjs');
-const { buildContext, rebuild } = require('../lib/context.cjs');
+const { buildContext, estimateTokens, rebuild } = require('../lib/context.cjs');
 const { createChat } = require('../lib/chat.cjs');
 
 const RESULTS = path.join(__dirname, 'results');
@@ -89,6 +89,25 @@ async function load(text) {
   }
 }
 
+// The same session with its compactions thrown away and cut into pieces by
+// size alone, to see whether knowing the real boundaries matters.
+function cutBySize(doc, pieceTokens) {
+  const [entry] = doc.trajectories;
+  const steps = [];
+  let used = 0;
+  for (const step of entry.steps.filter((one) => !one.compaction)) {
+    const size = estimateTokens(JSON.stringify(step));
+    if (used + size > pieceTokens) {
+      steps.push({ source: 'system', compaction: { boundary: 'replace' } });
+      used = 0;
+    }
+    used += size;
+    steps.push(step);
+  }
+  entry.steps = steps.map((step, index) => ({ ...step, step_id: index + 1 }));
+  return doc;
+}
+
 async function askAll({ ask, model, label, budget }) {
   const file = path.join(RESULTS, `answers-${label}.jsonl`);
   const done = new Set(readLines(file).map((row) => `${row.seed}/${row.way}`));
@@ -104,6 +123,11 @@ async function askAll({ ask, model, label, budget }) {
       encrypted: async () => [await encrypted(), { budget }],
       rebuilt: async () => {
         const doc = await encrypted();
+        await rebuild(doc, { ask, model, budget });
+        return [doc, { budget }];
+      },
+      'by size': async () => {
+        const doc = cutBySize(await encrypted(), budget * 0.7);
         await rebuild(doc, { ask, model, budget });
         return [doc, { budget }];
       },
@@ -142,7 +166,15 @@ async function askAll({ ask, model, label, budget }) {
 
 function printTable(label) {
   const rows = readLines(path.join(RESULTS, `answers-${label}.jsonl`));
-  const ways = [...new Set(rows.map((row) => row.way))];
+  const order = [
+    'flat',
+    'encrypted',
+    'by size',
+    'rebuilt',
+    'readable',
+    'whole',
+  ];
+  const ways = order.filter((way) => rows.some((row) => row.way === way));
   const ids = [...new Set(rows.flatMap((row) => row.answers.map((a) => a.id)))];
   console.log(
     `| Question | ${ways.join(' | ')} |\n|---|${'---|'.repeat(ways.length)}`,
