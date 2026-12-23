@@ -213,4 +213,6 @@ async function identify(base, { timeout } = {}) {
   return found('unknown', plain(entries));
 }
 
-module.exports = { billionsFrom, identify };
+const unlisted = (id) => model({ id });
+
+module.exports = { billionsFrom, identify, unlisted };

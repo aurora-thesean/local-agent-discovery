@@ -1,7 +1,7 @@
 // Finds the model servers running on this machine, and trusted ones on the local
 // network, and picks a model for a job.
 const { createChat } = require('./chat.cjs');
-const { identify } = require('./identify.cjs');
+const { identify, unlisted } = require('./identify.cjs');
 const { look, neighbours, networks } = require('./network.cjs');
 const { canResize, contextOf, pick } = require('./pick.cjs');
 const { KNOWN, localPorts } = require('./ports.cjs');
@@ -92,12 +92,21 @@ async function findNearby() {
 }
 
 // One server that the user named, wherever it is.
-async function findNamed(address, { timeout = 5000 } = {}) {
+async function findNamed(address, { model, timeout = 5000 } = {}) {
   const url = new URL(
     /^https?:\/\//.test(address) ? address : `http://${address}`,
   );
   const base = `${url.origin}${url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '')}`;
-  const server = await identify(base, { timeout });
+  const found = await identify(base, { timeout });
+  // Some servers don't list their models, or not all of them. Whoever names
+  // both the server and the model is taken at their word.
+  const listed = found?.models.some((one) =>
+    [one.id, one.key, one.name].includes(model),
+  );
+  const server =
+    model && !listed
+      ? { url: base, kind: 'unknown', locked: false, models: [unlisted(model)] }
+      : found;
   if (!server) throw new Error(`No model server answered at ${base}`);
   const local = /^(127\.|localhost$|\[::1\]$)/.test(url.hostname);
   return withSpeeds({ ...server, local });
@@ -132,7 +141,7 @@ function targetOf(best, need) {
 // names wins over the choice made here.
 async function choose({ endpoint, model, ...need } = {}) {
   const { servers, asked } = endpoint
-    ? { servers: [await findNamed(endpoint)], asked: [] }
+    ? { servers: [await findNamed(endpoint, { model })], asked: [] }
     : await findLocal();
   if (!endpoint) servers.push(...(await findTrusted()));
   const wanted = model
@@ -143,7 +152,7 @@ async function choose({ endpoint, model, ...need } = {}) {
         ),
       }))
     : servers;
-  const choice = pick(wanted, need);
+  const choice = pick(wanted, { ...need, named: Boolean(model) });
   return {
     ...choice,
     servers,
