@@ -1,7 +1,7 @@
 # local-agent-discovery
 
 Command-line tools for the session files that coding agents leave on your own
-machine. They read what Claude Code, Codex and VS Code Copilot Chat already
+machine, and for the models that run on it. They read what Claude Code, Codex and VS Code Copilot Chat already
 wrote to disk. Discovery is read-only and nothing is uploaded.
 
 ## Try it
@@ -30,8 +30,14 @@ agent it came from:
 2 sessions found.
 ```
 
-That is real output from two made-up sessions. The same install also provides
-`sesh-stork`. To remove both, run `npm uninstall -g local-agent-discovery`.
+That is real output from two made-up sessions.
+
+`model-hound` does the same for the open models you run. It finds LM Studio,
+Ollama, llama.cpp and vLLM without being told where they are, and picks a model
+that suits the job. [How it picks](AS/model-hound/README.md).
+
+The same install also provides `sesh-stork`. To remove all three, run
+`npm uninstall -g local-agent-discovery`.
 
 ## All the tools
 
@@ -44,6 +50,7 @@ belongs in
 | Tool | What it does | Install |
 |---|---|---|
 | [sesh-hound](AS/sesh-hound/README.md) | Finds the sessions started from a folder | Command above |
+| [model-hound](AS/model-hound/README.md) | Finds running model servers and picks a model for the job | Command above |
 | [sesh-stork](AS/sesh-stork/README.md) | Puts a session file where Claude Code looks for it, then checks that it starts | Command above |
 | [sesh-falcon](AS/sesh-falcon/README.md) | Launches a session with every setting stated | From a clone |
 | [sesh-bee](AS/sesh-bee/README.md) | Turns a Claude Code session into readable Markdown | From a clone |
