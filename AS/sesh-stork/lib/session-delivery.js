@@ -32,8 +32,12 @@ class ClaudeSessionDelivery extends SessionDelivery {
   // folder: exactly '-' + every non-alphanumeric character replaced with
   // '-'. The leading '-' is not part of the replace pass itself — Claude
   // POSIX-ifies the path (implicit leading separator) before slugging it.
+  // On Linux and macOS the path already starts with that separator, so the
+  // replace pass supplies the '-' and adding another names a folder Claude
+  // Code never reads (Claude Code 2.1.357 keeps /home/user in -home-user).
   _slugForCwd(cwd) {
-    return '-' + cwd.replace(/[^a-zA-Z0-9]/g, '-');
+    const slug = cwd.replace(/[^a-zA-Z0-9]/g, '-');
+    return cwd.startsWith('/') ? slug : '-' + slug;
   }
 
   computeDestinationDir(cwd) {
