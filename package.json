@@ -9,11 +9,15 @@
     "url": "git+https://github.com/TOOLS-OF/local-agent-discovery.git"
   },
   "bin": {
+    "model-hound": "AS/model-hound/bin/model-hound.cjs",
     "sesh-hound": "AS/sesh-hound/bin/sesh-hound.js",
     "sesh-stork": "AS/sesh-stork/bin/sesh-stork.js",
     "sesh-tern": "AS/sesh-tern/bin/sesh-tern.cjs"
   },
   "files": [
+    "AS/model-hound/bin",
+    "AS/model-hound/lib",
+    "AS/model-hound/README.md",
     "AS/sesh-hound/bin",
     "AS/sesh-hound/README.md",
     "AS/sesh-stork/bin",
