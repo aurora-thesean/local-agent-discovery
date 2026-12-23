@@ -64,3 +64,13 @@ so **asis** and **plain** fork the session instead. The made-up logs now also
 hold encrypted reasoning, as real ones do, and **plain** leaves that out too.
 llama-server refused both kinds of record when they were tried by hand, so
 prediction 1 is already known to hold.
+
+## The model was changed too, before any inherited job was answered
+
+Written on 2026-12-23. In its second **rules** job, Qwen3 4B sent the same
+broken shell command again and again and never noticed the error, for eight
+minutes, until it was stopped. The test therefore starts with gpt-oss-20b,
+which was made for harnesses like this one, and writes at about the same speed
+here. Qwen3 4B follows if there's time. For gpt-oss-20b the expectations are:
+**rules** finishes 6 of 8 or more, **none** 0, **plain** 4, **tern** 4,
+**pointer** 3.
