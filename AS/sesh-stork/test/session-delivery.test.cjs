@@ -33,10 +33,7 @@ test('deliver writes one copy and leaves the source alone', async () => {
       'abc',
     );
     assert.equal(out, path.join(root, 'projects', '-home-user', 'abc.jsonl'));
-    assert.equal(
-      fs.readFileSync(out, 'utf8'),
-      fs.readFileSync(source, 'utf8'),
-    );
+    assert.equal(fs.readFileSync(out, 'utf8'), fs.readFileSync(source, 'utf8'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
