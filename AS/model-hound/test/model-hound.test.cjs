@@ -13,6 +13,9 @@ const fake = require('./fakes.cjs');
 const { choose, createChat, findLocal } = require('../lib/index.cjs');
 const { billionsFrom, identify } = require('../lib/identify.cjs');
 const { pick } = require('../lib/pick.cjs');
+const { addressesOn, isPrivate, tidyMac } = require('../lib/network.cjs');
+const { untilFrom } = require('../lib/nearby.cjs');
+const { isTrusted, trust } = require('../lib/trust.cjs');
 const { fromLsof, fromNetstat, fromProc } = require('../lib/ports.cjs');
 const { rememberSpeed } = require('../lib/speed.cjs');
 const { split } = require('../lib/chat.cjs');
@@ -394,6 +397,34 @@ test('speed is remembered without any text', async () => {
   const saved = JSON.parse(fs.readFileSync(path.join(home, 'speed.json')));
   const { at, ...rest } = saved['http://x m'];
   assert.deepEqual(rest, { read: 100, written: 12.3 });
+});
+
+test('hardware addresses are read in each spelling', () => {
+  assert.equal(tidyMac('AA-BB-CC-DD-EE-0F'), 'aa:bb:cc:dd:ee:0f');
+  assert.equal(tidyMac('a:b:c:d:e:f'), '0a:0b:0c:0d:0e:0f');
+  assert.equal(tidyMac('00:00:00:00:00:00'), null);
+  assert.equal(tidyMac('(incomplete)'), null);
+});
+
+test('a search covers the addresses nearby and never this one', () => {
+  const all = addressesOn({ address: '10.1.2.3', range: '10.0.0.0/8' });
+  assert.equal(all.length, 253);
+  assert.ok(all.includes('10.1.2.254') && !all.includes('10.1.2.3'));
+  assert.equal(isPrivate('172.32.0.1'), false);
+});
+
+test('trust runs out, and holds for one network, machine and port', () => {
+  const network = { id: 'home', range: '192.168.1.0/24' };
+  const server = { host: '192.168.1.5', port: 1234, mac: 'aa', kind: 'x' };
+  trust(server, network, { until: new Date(Date.now() + 60000) });
+  assert.ok(isTrusted(server, network));
+  assert.ok(isTrusted({ ...server, host: '192.168.1.9' }, network));
+  assert.ok(!isTrusted({ ...server, mac: 'bb' }, network));
+  assert.ok(!isTrusted({ ...server, port: 8000 }, network));
+  assert.ok(!isTrusted(server, { ...network, id: 'cafe' }));
+  trust(server, network, { until: new Date(Date.now() - 1) });
+  assert.ok(!isTrusted(server, network));
+  assert.throws(() => untilFrom('soon'), /30m, 8h or 7d/);
 });
 
 const run = (args) =>

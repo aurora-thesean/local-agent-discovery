@@ -3,6 +3,7 @@ const http = require('node:http');
 const https = require('node:https');
 const { request } = require('./http.cjs');
 const { rememberSpeed } = require('./speed.cjs');
+const { useUp } = require('./trust.cjs');
 
 // Some servers leave a model's thinking inside its reply.
 function split(text) {
@@ -157,7 +158,9 @@ function createChat(target, { maxTokens = 800, temperature = 0 } = {}) {
 }
 
 // LM Studio loads a model with the context it's asked for here.
-async function prepare({ url, model, key, kind, context, loaded }) {
+async function prepare({ url, model, key, kind, context, loaded, nearby }) {
+  // Trust for one use ends here, before any text goes out.
+  if (nearby) useUp(nearby, { id: nearby.network });
   if (kind !== 'LM Studio' || loaded !== false || !key) return model;
   const { status, json } = await request(`${url}/api/v1/models/load`, {
     body: { model: key, ...(context && { context_length: context }) },

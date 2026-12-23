@@ -2,7 +2,7 @@
 // (LM Studio, Ollama), their source (vLLM) or a recorded reply (llama.cpp).
 const http = require('node:http');
 
-function serve(routes, host = '127.0.0.1') {
+function serve(routes, host = '127.0.0.1', at = 0) {
   const asked = [];
   const server = http.createServer((request, response) => {
     const parts = [];
@@ -23,7 +23,7 @@ function serve(routes, host = '127.0.0.1') {
     });
   });
   return new Promise((resolve) =>
-    server.listen(0, host, () => {
+    server.listen(at, host, () => {
       const { port } = server.address();
       resolve({
         asked,
