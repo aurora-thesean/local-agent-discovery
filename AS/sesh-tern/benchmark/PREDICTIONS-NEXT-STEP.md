@@ -74,3 +74,8 @@ which was made for harnesses like this one, and writes at about the same speed
 here. Qwen3 4B follows if there's time. For gpt-oss-20b the expectations are:
 **rules** finishes 6 of 8 or more, **none** 0, **plain** 4, **tern** 4,
 **pointer** 3.
+
+Also decided before any answer from gpt-oss-20b: the runs go job by job, all
+ways for one job before the next, because a job takes this machine many
+minutes. If time runs out, the first complete jobs are reported, not a choice
+among them.
