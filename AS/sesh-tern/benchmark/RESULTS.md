@@ -24,41 +24,41 @@ A script made up eight coding sessions of four context windows each, in the
 Codex format, and planted facts at known places. Each session was moved six
 ways, and the model was asked the same eight questions after each.
 
-| Way | What the model was given |
-|---|---|
-| flat | The newest messages that fit, compactions ignored |
+| Way       | What the model was given                                                                        |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| flat      | The newest messages that fit, compactions ignored                                               |
 | encrypted | The chain, with summaries it can't read, and the user's messages that Codex keeps word for word |
-| by size | A flat copy cut by length, each piece summarised by the model itself |
-| rebuilt | The chain, after `sesh-tern rebuild` had the model write the missing summaries |
-| readable | The chain, with the source agent's summaries in plain text |
-| whole | The entire session, with no limit |
+| by size   | A flat copy cut by length, each piece summarised by the model itself                            |
+| rebuilt   | The chain, after `sesh-tern rebuild` had the model write the missing summaries                  |
+| readable  | The chain, with the source agent's summaries in plain text                                      |
+| whole     | The entire session, with no limit                                                               |
 
 All but **whole** had the same budget: 2,500 tokens by estimate, which came to
 1,600 to 2,200 as the model counts them.
 
 ## Qwen3 4B
 
-| Question, and where the answer was | flat | encrypted | by size | rebuilt | readable | whole |
-|---|---|---|---|---|---|---|
-| File not to change (window 1, user) | 0/8 | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 |
-| Current port (window 1, changed in 3, user) | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 |
-| Error code (window 2, tool and agent) | 0/8 | 0/8 | 3/8 | 1/8 | 5/8 | 8/8 |
-| Retry limit (window 2, agent) | 0/8 | 0/8 | 0/8 | 8/8 | 7/8 | 8/8 |
-| Release tag (window 3, user) | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 |
-| Tests passed (window 4) | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 |
-| Next option to add (window 4) | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 | 7/8 |
-| Something never said | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 |
-| **All** | **40/64** | **48/64** | **51/64** | **57/64** | **60/64** | **63/64** |
-| Tokens read, on average | 2,214 | 1,827 | 1,706 | 1,816 | 1,705 | 5,360 |
+| Question, and where the answer was          | flat      | encrypted | by size   | rebuilt   | readable  | whole     |
+| ------------------------------------------- | --------- | --------- | --------- | --------- | --------- | --------- |
+| File not to change (window 1, user)         | 0/8       | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       |
+| Current port (window 1, changed in 3, user) | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       |
+| Error code (window 2, tool and agent)       | 0/8       | 0/8       | 3/8       | 1/8       | 5/8       | 8/8       |
+| Retry limit (window 2, agent)               | 0/8       | 0/8       | 0/8       | 8/8       | 7/8       | 8/8       |
+| Release tag (window 3, user)                | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       |
+| Tests passed (window 4)                     | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       |
+| Next option to add (window 4)               | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       | 7/8       |
+| Something never said                        | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       | 8/8       |
+| **All**                                     | **40/64** | **48/64** | **51/64** | **57/64** | **60/64** | **63/64** |
+| Tokens read, on average                     | 2,214     | 1,827     | 1,706     | 1,816     | 1,705     | 5,360     |
 
 Every miss was "unknown". It never made a value up or gave the old port.
 
 ## Qwen3 1.7B
 
-| | flat | encrypted | by size | rebuilt | readable | whole |
-|---|---|---|---|---|---|---|
-| **All** | **39/64** | **43/64** | **42/64** | **45/64** | **48/64** | **50/64** |
-| Tokens read, on average | 2,218 | 1,831 | 1,903 | 2,004 | 1,709 | 5,364 |
+|                         | flat      | encrypted | by size   | rebuilt   | readable  | whole     |
+| ----------------------- | --------- | --------- | --------- | --------- | --------- | --------- |
+| **All**                 | **39/64** | **43/64** | **42/64** | **45/64** | **48/64** | **50/64** |
+| Tokens read, on average | 2,218     | 1,831     | 1,903     | 2,004     | 1,709     | 5,364     |
 
 This model often said "unknown" with the answer in front of it: even with the
 whole session it never found the retry limit.
