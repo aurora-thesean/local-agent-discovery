@@ -13,6 +13,10 @@ const CODEX_SUMMARY_PREFIX =
 // What sesh-nautilus puts in front of a message that Codex kept.
 const NAUTILUS_PREFIX = '[sesh-nautilus: verbatim content';
 
+// Context that Codex puts in the user's place itself: tagged blocks and the
+// project's AGENTS.md.
+const isInjected = (text) => /^(<|# AGENTS\.md)/.test(text);
+
 function count(lost, key, n = 1) {
   if (n > 0) lost[key] = (lost[key] || 0) + n;
 }
@@ -79,7 +83,8 @@ function codexCompaction(payload, lost) {
       const text = textOf(item.content, lost);
       if (!text) continue;
       if (text.startsWith(CODEX_SUMMARY_PREFIX)) summary = summary || text;
-      else if (text !== summary) kept.push({ role: item.role, text });
+      else if (text !== summary)
+        kept.push({ role: isInjected(text) ? 'system' : item.role, text });
     } else if (/compaction/.test(item.type || '') && item.encrypted_content) {
       sealed = true;
     }
@@ -138,8 +143,7 @@ async function readCodex(file) {
           if (!text) return;
           const kind =
             { user: 'user', assistant: 'agent' }[payload.role] || 'system';
-          // Codex wraps the context it injects itself in tags.
-          const injected = kind === 'user' && /^(<|# AGENTS\.md)/.test(text);
+          const injected = kind === 'user' && isInjected(text);
           if (kind === 'user' && !injected)
             turnStarts.push(session.items.length);
           add({ kind: injected ? 'system' : kind, text });
@@ -270,7 +274,10 @@ async function readClaude(file) {
       boundary = null;
     } else if (boundary && textOf(content, {}).startsWith(NAUTILUS_PREFIX)) {
       const text = textOf(content, lost);
-      boundary.kept.push({ role: 'user', text: text.replace(/^.*\n\n/, '') });
+      boundary.kept.push({
+        role: text.match(/^[^\]]*role=(\w+)\]/)?.[1] || 'user',
+        text: text.replace(/^.*\n\n/, ''),
+      });
     } else if (record.type === 'user') {
       boundary = null;
       const parts = Array.isArray(content)

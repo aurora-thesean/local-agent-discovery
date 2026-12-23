@@ -75,7 +75,10 @@ function windowsOf(doc) {
           ...(own.kept_step_ids || []).map((id) =>
             stepText(byId.get(id) || {}),
           ),
-          ...(own.kept_text || []).map((message) => message.text),
+          // Instructions meant for the original agent stay in the file only.
+          ...(own.kept_text || [])
+            .filter((message) => ['user', 'assistant'].includes(message.role))
+            .map((message) => message.text),
         ].filter(Boolean),
       });
     }

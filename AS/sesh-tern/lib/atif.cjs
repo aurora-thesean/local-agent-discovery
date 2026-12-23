@@ -121,9 +121,9 @@ function toSteps(items) {
     );
     // Messages the harness carried over word for word usually exist already.
     const seen = new Map(
-      steps
-        .filter((earlier) => earlier.source === 'user')
-        .map((earlier) => [earlier.content?.[0]?.text, earlier.step_id]),
+      steps.flatMap((earlier) =>
+        (earlier.content || []).map((part) => [part.text, earlier.step_id]),
+      ),
     );
     const kept = item.kept || [];
     step.compaction.extensions = {

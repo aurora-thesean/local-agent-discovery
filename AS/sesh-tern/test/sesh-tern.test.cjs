@@ -246,7 +246,9 @@ test('a session repaired by sesh-nautilus keeps its boundaries', async (t) => {
   const own = steps[1].compaction.extensions[OWN];
   assert.equal(own.summary_state, 'encrypted');
   assert.deepEqual(own.kept_step_ids, [1]);
-  assert.equal(own.kept_text[0].text, 'house style\n\nshort lines');
+  assert.deepEqual(own.kept_text, [
+    { role: 'developer', text: 'house style\n\nshort lines' },
+  ]);
   assert.deepEqual(trajectory.extensions[OWN].not_carried, {
     'encrypted summaries': 1,
   });
