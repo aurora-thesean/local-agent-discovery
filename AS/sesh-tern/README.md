@@ -38,7 +38,8 @@ Then start a model in LM Studio, Ollama, llama.cpp or any other server with a
 chat-completions address:
 
 ```bash
-# Only if summaries are encrypted or missing. Takes one reply per compaction.
+# Only if summaries are encrypted or missing. Your model writes one for each
+# compaction, which can take minutes on a machine without a graphics card.
 sesh-tern rebuild session.jsonl --out work.atif.jsonl \
   --endpoint http://localhost:1234/v1 --model your-model
 
@@ -84,8 +85,20 @@ that its summary was encrypted or which messages Codex kept.
 `continue` gives the model the record as text. The model can answer and plan.
 It can't run the original agent's tools.
 
-[benchmark/RESULTS.md](benchmark/RESULTS.md) has the measurements: what a small
-open model still knew after the move, with and without the chain.
+## Does keeping the chain help?
+
+In a test on eight made-up sessions, a 4B open model with little room answered:
+
+| | Right answers | Tokens read |
+|---|---|---|
+| Flat copy, newest messages only | 40 of 64 | 2,214 |
+| Flat copy, cut by length and summarised | 51 of 64 | 1,706 |
+| Chain kept, summaries rebuilt by that model | 57 of 64 | 1,816 |
+| The whole session, no limit | 63 of 64 | 5,360 |
+
+If your model has room for the whole session, you don't need the chain. A 1.7B
+model gained much less. [The full results](benchmark/RESULTS.md) say how far to
+trust this and what gets lost.
 
 ## Limits
 
