@@ -178,6 +178,9 @@ function rollout(session, folder, id) {
   return lines;
 }
 
+const roomFor = (way, { window, limit }) =>
+  way === 'roomy' ? Math.floor(window * 0.9) : limit;
+
 const write = (file, lines) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(
@@ -237,6 +240,9 @@ const WAYS = {
       (line) => line.type !== 'compacted' && line.payload.type !== 'reasoning',
     ),
   }),
+  // Like plain, but Codex may fill nearly the whole window, so this session
+  // fits and nothing is compacted.
+  roomy: (job) => WAYS.plain(job),
   // A new session that is only told where the old log is.
   pointer: ({ task, lines, folder }) => {
     write(path.join(folder, 'previous-session.jsonl'), lines);
@@ -265,8 +271,7 @@ const WAYS = {
 };
 
 async function runAll(options) {
-  const { codex, server, model, label, budget, window, limit, minutes } =
-    options;
+  const { codex, server, model, label, budget, window, minutes } = options;
   const file = path.join(RESULTS, `harness-${label}.jsonl`);
   const done = new Set(readLines(file).map((row) => `${row.job}/${row.way}`));
   for (const task of TASKS) {
@@ -288,7 +293,7 @@ async function runAll(options) {
         makeWorkspace(folder, session);
         fs.writeFileSync(
           path.join(home, 'config.toml'),
-          config(watcher.port, model, window, limit),
+          config(watcher.port, model, window, roomFor(way, options)),
         );
         const id = crypto.randomUUID();
         const lines = rollout(session, folder, id);
@@ -336,7 +341,7 @@ async function runAll(options) {
           way,
           model,
           window,
-          limit,
+          limit: roomFor(way, options),
           budget,
           seconds,
           exit: run.code,

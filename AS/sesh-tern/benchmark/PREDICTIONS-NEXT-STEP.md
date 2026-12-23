@@ -99,3 +99,11 @@ which doubled its speed. The two runs made before that, one **rules** job that
 finished and the cut-off one, are in that same file and don't count. The model
 also gets room for 3,000 tokens in place of 1,200 for each summary in **tern**,
 because its thinking alone filled the smaller room.
+
+## Added after the first job
+
+On the first job **tern** and **plain** both kept one rule of three. To see
+whether compaction loses the rules or the model overlooks them, one more way was
+added: **roomy** is **plain** with Codex allowed to fill 90% of the window, so
+that this session fits and nothing is compacted. Expected: it keeps more rules
+than **plain**, and finishes about half its jobs.
