@@ -2,6 +2,7 @@
 //
 // Item kinds: user, system, agent, reasoning, call, result, compaction.
 // Whatever a reader can't carry is counted in `lost`, never dropped silently.
+const { once } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
@@ -330,10 +331,8 @@ async function readClaude(file) {
 
 async function detect(file) {
   let format = null;
-  const lines = readline.createInterface({
-    input: fs.createReadStream(file, { encoding: 'utf8' }),
-    crlfDelay: Infinity,
-  });
+  const input = fs.createReadStream(file, { encoding: 'utf8' });
+  const lines = readline.createInterface({ input, crlfDelay: Infinity });
   for await (const line of lines) {
     let record;
     try {
@@ -347,6 +346,11 @@ async function detect(file) {
     if (format) break;
   }
   lines.close();
+  // Let go of the file, or Windows keeps it locked against its owner.
+  if (!input.closed) {
+    input.destroy();
+    await once(input, 'close');
+  }
   if (!format)
     throw new Error(
       `${path.basename(file)} isn't a Codex, Claude Code or ATIF 2.0 session file`,
