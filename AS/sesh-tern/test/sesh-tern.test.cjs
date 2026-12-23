@@ -216,7 +216,9 @@ test('Claude Code: parallel calls stay, abandoned branches go', async (t) => {
       claude('user', 'r1', 'a1', result('t1')),
       claude('user', 'r2', 'a2', result('t2')),
       claude('user', 'x1', 'r2', 'a question taken back'),
-      claude('user', 'u2', 'r2', 'the question that stayed'),
+      // Claude Code puts records like this one between two messages.
+      { type: 'attachment', uuid: 'f1', parentUuid: 'r2', sessionId: 'cc' },
+      claude('user', 'u2', 'f1', 'the question that stayed'),
     ]),
   );
   const { trajectory, steps } = doc.trajectories[0];

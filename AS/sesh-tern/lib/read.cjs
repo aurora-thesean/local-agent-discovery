@@ -193,14 +193,14 @@ async function readCodex(file) {
 
 // Follows parent links back from the last message, so branches the person
 // abandoned are left out. Parallel tool calls also look like branches: their
-// slices share a message id and their results name a kept call.
+// slices share a message id and their results name a kept call. Records of
+// other kinds are links in the chain too, so they're followed but not returned.
 function claudeMainLine(records, lost) {
+  const isTurn = (record) => ['user', 'assistant'].includes(record.type);
   const byId = new Map(records.map((record) => [record.uuid, record]));
   const onLine = new Set();
   let brokenAt = -1;
-  let current = records.findLast(
-    (record) => record.type === 'user' || record.type === 'assistant',
-  );
+  let current = records.findLast(isTurn);
   while (current && !onLine.has(current.uuid)) {
     onLine.add(current.uuid);
     const parent = current.parentUuid || current.logicalParentUuid;
@@ -221,6 +221,7 @@ function claudeMainLine(records, lost) {
   };
   for (const record of records) if (onLine.has(record.uuid)) note(record);
   return records.filter((record, index) => {
+    if (!isTurn(record) && record.type !== 'system') return false;
     if (onLine.has(record.uuid) || index < brokenAt) return true;
     // sesh-nautilus adds its boundaries by position, without parent links.
     if (record.parentUuid === undefined) return true;
@@ -230,8 +231,8 @@ function claudeMainLine(records, lost) {
     }
     const parts = [].concat(record.message?.content || []);
     if (parts.some((part) => callIds.has(part?.tool_use_id))) return true;
-    if (record.type !== 'system') count(lost, 'messages on abandoned branches');
-    return record.subtype === 'compact_boundary';
+    if (isTurn(record)) count(lost, 'messages on abandoned branches');
+    return false;
   });
 }
 
@@ -246,8 +247,7 @@ async function readClaude(file) {
       if (!session.id && record.sessionId) session.id = record.sessionId;
       if (!session.cwd && record.cwd) session.cwd = record.cwd;
       if (record.version) session.version = record.version;
-      if (['user', 'assistant', 'system'].includes(record.type))
-        records.push(record);
+      if (record.uuid) records.push(record);
     },
     lost,
   );
