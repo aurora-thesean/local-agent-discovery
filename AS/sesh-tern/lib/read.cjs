@@ -247,24 +247,21 @@ async function readClaude(file) {
       if (record.subtype !== 'compact_boundary') continue;
       const meta = record.compactMetadata || {};
       const sealed = (meta.opaqueContentCount || 0) > 0;
-      boundary = {
+      add({
         kind: 'compaction',
         trigger: meta.trigger === 'manual' ? 'manual' : 'limit',
         tokensBefore: meta.preTokens ?? meta.preTokensEstimate,
         summaryState: sealed ? 'encrypted' : 'missing',
         kept: [],
-      };
+      });
+      boundary = session.items.at(-1);
       if (sealed) count(lost, 'encrypted summaries');
-      add(boundary);
     } else if (record.isCompactSummary) {
-      const target = boundary || {
-        kind: 'compaction',
-        trigger: 'limit',
-        kept: [],
-      };
-      target.summary = textOf(content, lost);
-      target.summaryState = 'readable';
-      if (!boundary) add(target);
+      if (!boundary) add({ kind: 'compaction', trigger: 'limit', kept: [] });
+      Object.assign(session.items.at(-1), {
+        summary: textOf(content, lost),
+        summaryState: 'readable',
+      });
       boundary = null;
     } else if (record.type === 'user') {
       boundary = null;

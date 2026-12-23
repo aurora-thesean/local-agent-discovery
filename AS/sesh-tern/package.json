@@ -1,0 +1,20 @@
+{
+  "name": "sesh-tern",
+  "version": "0.1.0",
+  "description": "Carry a coding agent's session, with its compactions, to an open model that you run.",
+  "bin": {
+    "sesh-tern": "./bin/sesh-tern.cjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

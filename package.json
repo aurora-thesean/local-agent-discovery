@@ -10,14 +10,18 @@
   },
   "bin": {
     "sesh-hound": "AS/sesh-hound/bin/sesh-hound.js",
-    "sesh-stork": "AS/sesh-stork/bin/sesh-stork.js"
+    "sesh-stork": "AS/sesh-stork/bin/sesh-stork.js",
+    "sesh-tern": "AS/sesh-tern/bin/sesh-tern.cjs"
   },
   "files": [
     "AS/sesh-hound/bin",
     "AS/sesh-hound/README.md",
     "AS/sesh-stork/bin",
     "AS/sesh-stork/lib",
-    "AS/sesh-stork/README.md"
+    "AS/sesh-stork/README.md",
+    "AS/sesh-tern/bin",
+    "AS/sesh-tern/lib",
+    "AS/sesh-tern/README.md"
   ],
   "engines": {
     "node": ">=20"

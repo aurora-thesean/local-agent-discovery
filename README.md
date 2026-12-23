@@ -30,8 +30,14 @@ agent it came from:
 2 sessions found.
 ```
 
-That is real output from two made-up sessions. The same install also provides
-`sesh-stork`. To remove both, run `npm uninstall -g local-agent-discovery`.
+That is real output from two made-up sessions.
+
+`sesh-tern` takes it from there. It opens a Codex or Claude Code session, keeps
+its chain of compactions, and carries on with the work in an open model that
+you run yourself. [How it works, and what it loses](AS/sesh-tern/README.md).
+
+The same install also provides `sesh-stork`. To remove all three, run
+`npm uninstall -g local-agent-discovery`.
 
 ## All the tools
 
@@ -44,6 +50,7 @@ belongs in
 | Tool | What it does | Install |
 |---|---|---|
 | [sesh-hound](AS/sesh-hound/README.md) | Finds the sessions started from a folder | Command above |
+| [sesh-tern](AS/sesh-tern/README.md) | Carries a session, with its compactions, to an open model that you run | Command above |
 | [sesh-stork](AS/sesh-stork/README.md) | Puts a session file where Claude Code looks for it, then checks that it starts | Command above |
 | [sesh-falcon](AS/sesh-falcon/README.md) | Launches a session with every setting stated | From a clone |
 | [sesh-bee](AS/sesh-bee/README.md) | Turns a Claude Code session into readable Markdown | From a clone |

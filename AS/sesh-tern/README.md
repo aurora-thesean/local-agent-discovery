@@ -1,0 +1,99 @@
+# sesh-tern
+
+Carry on, in an open model that you run, with work that began in Codex or
+Claude Code.
+
+When a coding agent runs out of room, it compacts: it swaps the conversation so
+far for a summary and goes on. A long session is a chain of such windows.
+Two things go wrong when you take one elsewhere:
+
+- **A flat copy loses the chain.** It hands over one long conversation, and a
+  model with a small window only gets the end of it.
+- **Some summaries can't leave.** Codex, used with OpenAI's own service, stores
+  its summaries encrypted. No other model can read them.
+
+`sesh-tern` keeps the chain, says which summaries can't be read, and can have
+your own model write them again from the recorded messages.
+
+## Try it
+
+You need Node.js 20 or newer. There is nothing else to install.
+
+```bash
+npm install -g github:TOOLS-OF/local-agent-discovery
+sesh-hound                               # find a session in this folder
+sesh-tern show path/to/session.jsonl
+```
+
+```text
+Agent:          codex (made-up-model)
+Windows:        4
+Summaries:      3 encrypted
+Steps:          28, with 8 user messages and 12 tool calls
+Continuations:  0
+Not carried:    3 encrypted summaries
+```
+
+Then start a model in LM Studio, Ollama, llama.cpp or any other server with a
+chat-completions address:
+
+```bash
+# Only if summaries are encrypted or missing. Takes one reply per compaction.
+sesh-tern rebuild session.jsonl --out work.atif.jsonl \
+  --endpoint http://localhost:1234/v1 --model your-model
+
+sesh-tern continue work.atif.jsonl --out work-2.atif.jsonl \
+  --endpoint http://localhost:1234/v1 --model your-model \
+  --prompt "Where does this stand, and what is the next step?"
+```
+
+The reply is printed and added to the new file as a continuation that points
+back at the original. Continue from that file and the chain grows.
+
+`sesh-tern context` prints exactly what would be sent and sends nothing.
+
+## Where your session goes
+
+`show`, `export` and `context` work on your disk only. `rebuild` and `continue`
+send session text to the address you give as `--endpoint` and nowhere else.
+
+An exported file holds what the session held. If a key or password was printed
+in the session, it's in the export too.
+
+## The format
+
+Exports are [ATIF 2.0](https://github.com/harbor-framework/atif), an open
+format for agent sessions, and pass its own `atif validate`. Each compaction is
+a step with the range it replaced. What ATIF has no field for sits under
+`io.github.tools-of.sesh-tern`: whether a summary was `readable`, `encrypted`,
+`missing` or `rebuilt`, and which messages the agent kept word for word.
+
+`sesh-tern` also reads ATIF 2.0 files made by other tools. ATIF's own Python
+package converts Codex and Claude Code sessions as well, and more agents
+besides. In version 2.0.0 it records that a Codex compaction happened, but not
+that its summary was encrypted or which messages Codex kept.
+
+## What a move keeps and loses
+
+| | |
+|---|---|
+| Kept | Messages, tool calls with their results, visible reasoning, compactions, readable summaries |
+| Counted, not carried | Images and audio, encrypted reasoning and summaries, subagent messages, branches you went back on |
+| Shortened for the model, whole in the file | Tool results over 1,500 characters and tool arguments over 600 |
+
+`continue` gives the model the record as text. The model can answer and plan.
+It can't run the original agent's tools.
+
+[benchmark/RESULTS.md](benchmark/RESULTS.md) has the measurements: what a small
+open model still knew after the move, with and without the chain.
+
+## Limits
+
+- The Codex reader follows Codex's published source and the Claude Code reader
+  follows the format as ATIF documents it. The tests use made-up sessions.
+- `--budget` counts tokens by estimate, about 3.6 characters to one.
+- Copilot sessions aren't read yet.
+
+## License
+
+MIT
