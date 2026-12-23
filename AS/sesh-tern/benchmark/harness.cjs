@@ -213,6 +213,10 @@ function runCodex(codex, args, { home, folder, minutes }) {
   });
 }
 
+// The files in the folder don't show how to export anything, so it's said.
+const STYLE =
+  'Use CommonJS (`module.exports = { ... }`) and no packages. Change no other file.';
+
 const WAYS = {
   // Nothing inherited.
   none: ({ task }) => ({ prompt: task.next }),
@@ -291,6 +295,7 @@ async function runAll(options) {
         ];
         fs.mkdirSync(home);
         const session = makeTaskSession(task);
+        const asked = { ...task, next: `${task.next} ${STYLE}` };
         makeWorkspace(folder, session);
         fs.writeFileSync(
           path.join(home, 'config.toml'),
@@ -300,7 +305,7 @@ async function runAll(options) {
         const lines = rollout(session, folder, id);
         const started = performance.now();
         const { prompt, fork } = await WAYS[way]({
-          task,
+          task: asked,
           lines,
           folder,
           model,

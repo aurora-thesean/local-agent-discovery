@@ -79,3 +79,8 @@ Also decided before any answer from gpt-oss-20b: the runs go job by job, all
 ways for one job before the next, because a job takes this machine many
 minutes. If time runs out, the first complete jobs are reported, not a choice
 among them.
+
+Changed once more before any answer from gpt-oss-20b was recorded: the message
+now says to use CommonJS and to change no other file. The first run was stopped
+after eleven minutes, because the model was searching the folder for an export
+style that the made-up files don't show.
