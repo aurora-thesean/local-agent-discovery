@@ -16,7 +16,7 @@ const { makeSession, toCodex, transcript } = require('./make-sessions.cjs');
 const { readers } = require('../lib/read.cjs');
 const atif = require('../lib/atif.cjs');
 const { buildContext, estimateTokens, rebuild } = require('../lib/context.cjs');
-const { createChat } = require('../lib/chat.cjs');
+const { choose, createChat } = require('../../model-hound/lib/index.cjs');
 
 const RESULTS = path.join(__dirname, 'results');
 const COMPACT_PROMPT =
@@ -147,7 +147,7 @@ async function askAll({ ask, model, label, budget }) {
           ...options,
           prompt: ASK_PROMPT(question.ask),
         });
-        const reply = await ask(messages, { max_tokens: 40 });
+        const reply = await ask(messages, { maxTokens: 40 });
         tokens = reply.usage?.prompt_tokens;
         answers.push({
           id: question.id,
@@ -235,7 +235,7 @@ async function main() {
     allowPositionals: true,
     options: {
       endpoint: { type: 'string' },
-      model: { type: 'string', default: 'local' },
+      model: { type: 'string' },
       label: { type: 'string', default: 'model' },
       sessions: { type: 'string', default: '10' },
       budget: { type: 'string', default: '2500' },
@@ -243,11 +243,12 @@ async function main() {
     },
   });
   if (positionals[0] === 'table') return printTable(values.label);
-  const chat = createChat({
+  const { target } = await choose({
     endpoint: values.endpoint,
     model: values.model,
-    maxTokens: 500,
   });
+  if (!target) throw new Error('No model found. Try model-hound');
+  const chat = createChat(target, { maxTokens: 500 });
   // Qwen3 takes "/no_think" at the end of a message to skip its thinking.
   const ask = (messages, overrides) =>
     chat(

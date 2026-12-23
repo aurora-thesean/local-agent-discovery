@@ -34,17 +34,16 @@ Continuations:  0
 Not carried:    3 encrypted summaries
 ```
 
-Then start a model in LM Studio, Ollama, llama.cpp or any other server with a
-chat-completions address:
+Then start a model in LM Studio, Ollama, llama.cpp or vLLM. `sesh-tern` finds it
+with [model-hound](../model-hound/README.md), picks one with room for the
+session, and says which and why:
 
 ```bash
 # Only if summaries are encrypted or missing. Your model writes one for each
 # compaction, which can take minutes on a machine without a graphics card.
-sesh-tern rebuild session.jsonl --out work.atif.jsonl \
-  --endpoint http://localhost:1234/v1 --model your-model
+sesh-tern rebuild session.jsonl --out work.atif.jsonl
 
 sesh-tern continue work.atif.jsonl --out work-2.atif.jsonl \
-  --endpoint http://localhost:1234/v1 --model your-model \
   --prompt "Where does this stand, and what is the next step?"
 ```
 
@@ -56,7 +55,10 @@ back at the original. Continue from that file and the chain grows.
 ## Where your session goes
 
 `show`, `export` and `context` work on your disk only. `rebuild` and `continue`
-send session text to the address you give as `--endpoint` and nowhere else.
+send session text to one model server: one on this machine, one on your network
+that you trusted with `model-hound`, or the one you name with `--endpoint`. The
+address is printed before anything is sent. A model that its server runs in a
+cloud is used only if you name it.
 
 An exported file holds what the session held. If a key or password was printed
 in the session, it's in the export too.
@@ -96,7 +98,10 @@ In a test on eight made-up sessions, a 4B open model with little room answered:
 | Chain kept, summaries rebuilt by that model | 57 of 64 | 1,816 |
 | The whole session, no limit | 63 of 64 | 5,360 |
 
-If your model has room for the whole session, you don't need the chain. A 1.7B
+If your model has room for the whole session, you don't need the chain. It was
+faster too: writing the summaries and answering eight questions took 258 seconds
+on that machine, against 126 for reading the whole session. The work pays back
+only when a session doesn't fit, or when you use the rebuilt file many times. A 1.7B
 model gained much less. [The full results](benchmark/RESULTS.md) say how far to
 trust this and what gets lost.
 
@@ -104,6 +109,7 @@ trust this and what gets lost.
 
 - The Codex reader follows Codex's published source and the Claude Code reader
   follows the format as ATIF documents it. The tests use made-up sessions.
+- The test above asks questions. It doesn't show that a model can do the work.
 - `--budget` counts tokens by estimate, about 3.6 characters to one.
 - Copilot sessions aren't read yet.
 

@@ -1,4 +1,4 @@
-const test = require('node:test');
+const { after, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -12,6 +12,11 @@ const { makeSession, toCodex } = require('../benchmark/make-sessions.cjs');
 
 const BIN = path.join(__dirname, '../bin/sesh-tern.cjs');
 const OWN = atif.NAMESPACE;
+
+// Speeds that the tests measure stay out of the real notes.
+const notes = fs.mkdtempSync(path.join(os.tmpdir(), 'tern-notes-'));
+process.env.MODEL_HOUND_HOME = notes;
+after(() => fs.rmSync(notes, { recursive: true, force: true }));
 
 function folder(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tern-test-'));
@@ -315,9 +320,21 @@ test('rebuild, continue and continue again, keeping the chain', async (t) => {
     let body = '';
     request.on('data', (chunk) => (body += chunk));
     request.on('end', () => {
+      if (request.method === 'GET')
+        return response.end(
+          JSON.stringify({
+            object: 'list',
+            data: [
+              { id: 'open-model', owned_by: 'vllm', max_model_len: 8192 },
+              { id: 'bge-embed', owned_by: 'vllm', max_model_len: 512 },
+            ],
+          }),
+        );
       asked.push({ url: request.url, ...JSON.parse(body) });
       const content = `<think>hm</think>\n\nreply ${asked.length}`;
-      response.end(JSON.stringify({ choices: [{ message: { content } }] }));
+      response.end(
+        `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\ndata: [DONE]\n\n`,
+      );
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -325,16 +342,14 @@ test('rebuild, continue and continue again, keeping the chain', async (t) => {
   const dir = folder(t);
   const source = madeUp(t, true);
   const before = fs.readFileSync(source);
-  const via = [
-    '--endpoint',
-    `http://127.0.0.1:${server.address().port}/v1`,
-    '--model',
-    'open-model',
-  ];
+  const via = ['--endpoint', `http://127.0.0.1:${server.address().port}/v1`];
   const out = (name) => path.join(dir, name);
 
   const rebuilt = await run('rebuild', source, '-o', out('1'), ...via);
   assert.equal(rebuilt.code, 0, rebuilt.stderr);
+  // It chose the model itself, and said so.
+  assert.match(rebuilt.stderr, /Picked open-model on vLLM/);
+  assert.equal(asked[0].model, 'open-model');
   assert.equal(asked.length, 3);
   assert.equal(asked[0].url, '/v1/chat/completions');
   assert.match(asked[1].messages[0].content, /Summary so far:\nreply 1/);

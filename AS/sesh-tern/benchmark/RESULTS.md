@@ -69,8 +69,16 @@ whole session it never found the retry limit.
   new text from the recorded messages, and it's marked as rebuilt.
 - **A rebuilt summary drops things.** The model could still give the error
   code in one session of eight, against five with the source's own summaries.
-- **Rebuilding costs time.** Three summaries took the 4B model a little under
-  four minutes on four processor cores with no graphics card.
+- **Rebuilding was slower than reading everything.** For one session and eight
+  questions, with the work of writing three summaries counted, the average was:
+
+  | Seconds | flat | by size | rebuilt | readable | whole |
+  | --- | --- | --- | --- | --- | --- |
+  | Qwen3 4B | 44 | 316 | 258 | 31 | 126 |
+  | Qwen3 1.7B | 19 | 127 | 91 | 15 | 53 |
+
+  That's on four processor cores with no graphics card. Rebuilding pays back only
+  when a session doesn't fit, or when its result is used many times.
 - **The original agent's tools don't come along.** These were questions about
   the work. Nothing here measures whether the model can do the next step.
 
@@ -96,7 +104,7 @@ Qwen3 1.7B from Docker's model catalog. Move `results/` aside first, or
 finished rows are skipped.
 
 ```bash
-node benchmark/run.cjs summaries --endpoint http://localhost:8080/v1 --sessions 8
+node benchmark/run.cjs summaries --endpoint http://localhost:8080 --sessions 8
 node benchmark/run.cjs answers --endpoint http://localhost:8080/v1 --label mine
 node benchmark/run.cjs table --label mine
 ```

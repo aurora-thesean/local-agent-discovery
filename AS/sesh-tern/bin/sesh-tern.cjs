@@ -13,16 +13,19 @@ const {
   summaryOf,
   windowsOf,
 } = require('../lib/context.cjs');
-const { createChat } = require('../lib/chat.cjs');
+const { choose, createChat } = require('../../model-hound/lib/index.cjs');
+const {
+  describeNothing,
+  describePick,
+} = require('../../model-hound/lib/explain.cjs');
 
 const HELP = `sesh-tern: carry a coding agent's session to an open model that you run
 
 Usage:
   sesh-tern show     <session>
   sesh-tern export   <session> --out <file.atif.jsonl>
-  sesh-tern rebuild  <session> --out <file.atif.jsonl> --endpoint <url> --model <name>
-  sesh-tern continue <session> --out <file.atif.jsonl> --endpoint <url> --model <name>
-                     [--prompt <text>]
+  sesh-tern rebuild  <session> --out <file.atif.jsonl>
+  sesh-tern continue <session> --out <file.atif.jsonl> [--prompt <text>]
   sesh-tern context  <session> [--prompt <text>] [--no-lineage]
 
 <session> is a Codex rollout, a Claude Code session or an ATIF 2.0 file.
@@ -33,17 +36,24 @@ Usage:
   continue  Sends the work to your model and adds the reply to the record.
   context   Prints the messages that continue would send, and sends nothing.
 
+rebuild and continue find a model by themselves: one that's running on this
+machine, or on another that you trusted with model-hound, with room for this
+session. They say which one and why before anything is sent.
+
 Options:
-  --endpoint    Base address of a chat-completions server, such as
-                http://localhost:1234/v1. The session's text goes there.
-  --model       Name of the model on that server
-  --budget      Estimated tokens the model can take in (default 6000)
+  --endpoint    Send the session's text to this server instead
+  --model       Use this model instead
+  --budget      Estimated tokens to send (default: what the model takes in, or
+                6000 where that's not known)
   --max-tokens  Longest reply (default 800)
   --prompt      What to ask (default: where the work stands and what's next)
   --no-lineage  Ignore the compactions, to compare
   --json        Machine-readable output for show
 
 Your session file is only read. --out never replaces a file.`;
+
+// Token counts here are estimates, so some room is left over.
+const MARGIN = 1.2;
 
 const DEFAULT_PROMPT =
   'Carry on with this work. Say where it stands, then do the next step.';
@@ -102,7 +112,7 @@ async function main(argv) {
       endpoint: { type: 'string' },
       model: { type: 'string' },
       prompt: { type: 'string', default: DEFAULT_PROMPT },
-      budget: { type: 'string', default: '6000' },
+      budget: { type: 'string' },
       'max-tokens': { type: 'string', default: '800' },
       'no-lineage': { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },
@@ -116,12 +126,12 @@ async function main(argv) {
   if (!file) throw new Error(`${command} needs a session file. Try --help`);
   const required = {
     export: ['out'],
-    rebuild: ['out', 'endpoint', 'model'],
-    continue: ['out', 'endpoint', 'model'],
+    rebuild: ['out'],
+    continue: ['out'],
   };
   for (const name of required[command] || [])
     if (!values[name]) throw new Error(`${command} needs --${name}`);
-  const budget = Number(values.budget);
+  let budget = Number(values.budget ?? 6000);
   const maxTokens = Number(values['max-tokens']);
   if (!(budget > 0) || !(maxTokens > 0))
     throw new Error('--budget and --max-tokens take a number above 0');
@@ -149,16 +159,25 @@ async function main(argv) {
     return printDescription(describe(doc));
   }
 
-  const ask = createChat({
+  // Room for the whole session, if there's a model that has it.
+  const whole = buildContext(doc, { budget: 1e9, prompt, lineage });
+  const wanted = Math.ceil(whole.report.estimated_tokens * MARGIN) + maxTokens;
+  const choice = await choose({
     endpoint: values.endpoint,
     model: values.model,
-    maxTokens,
+    context: Math.max(4096, wanted),
   });
-  console.error(`Sending session text to ${new URL(values.endpoint).host}`);
+  if (!choice.best) throw new Error(describeNothing(choice));
+  const { target } = choice;
+  console.error(describePick(choice));
+  if (!values.budget && target.context)
+    budget = Math.max(500, Math.floor((target.context - maxTokens) / MARGIN));
+  const ask = createChat(target, { maxTokens });
+  console.error(`Sending session text to ${new URL(target.url).host}`);
   if (command === 'rebuild') {
     const written = await rebuild(doc, {
       ask,
-      model: values.model,
+      model: target.model,
       budget,
       onProgress: (done, total) =>
         console.error(`  summary for compaction ${done} of ${total}`),
@@ -171,7 +190,7 @@ async function main(argv) {
   const id = appendContinuation(doc, {
     prompt,
     reply,
-    model: values.model,
+    model: target.model,
     report,
   });
   atif.write(values.out, doc);
