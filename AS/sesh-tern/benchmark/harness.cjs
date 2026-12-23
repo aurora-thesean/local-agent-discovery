@@ -257,7 +257,7 @@ const WAYS = {
           body: JSON.stringify({
             model,
             messages,
-            max_tokens: 1200,
+            max_tokens: 3000,
             temperature: 0,
           }),
         },

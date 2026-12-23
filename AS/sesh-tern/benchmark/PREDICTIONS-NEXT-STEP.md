@@ -91,5 +91,11 @@ The first **plain** run was cut off at 20 minutes, with no file written. Codex
 had spent four minutes reading the session and almost eight compacting it. That
 says how slow this machine is and nothing about what the model can do, so the
 limit is now 45 minutes for every run. The cut-off run is kept in
-`results/harness-gpt-oss-20b-20-minutes.jsonl`. No other inherited job had been
+`results/harness-gpt-oss-20b-slow-server.jsonl`. No other inherited job had been
 answered by then.
+
+The server was then set up better: it now lays out the model for this processor,
+which doubled its speed. The two runs made before that, one **rules** job that
+finished and the cut-off one, are in that same file and don't count. The model
+also gets room for 3,000 tokens in place of 1,200 for each summary in **tern**,
+because its thinking alone filled the smaller room.
