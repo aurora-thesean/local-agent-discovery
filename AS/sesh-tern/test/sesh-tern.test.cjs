@@ -147,6 +147,21 @@ test('turns that Codex rolled back are left out and counted', async (t) => {
   assert.equal(trajectory.extensions[OWN].not_carried['rolled-back turns'], 1);
 });
 
+test('context that Codex adds is told apart from what the user wrote', async (t) => {
+  const doc = await toDoc(
+    save(t, [
+      { type: 'session_meta', payload: { id: 's' } },
+      says('user', '<environment_context>\n<cwd>/w</cwd>'),
+      says('user', '# AGENTS.md instructions for /w'),
+      says('user', '<div>why is this red?</div>'),
+    ]),
+  );
+  assert.deepEqual(
+    doc.trajectories[0].steps.map((step) => step.source),
+    ['system', 'system', 'user'],
+  );
+});
+
 // ---- Claude Code ----
 
 const claude = (type, uuid, parentUuid, content, extra = {}) => ({

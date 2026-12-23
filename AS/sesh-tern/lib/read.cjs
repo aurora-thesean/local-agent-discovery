@@ -13,9 +13,13 @@ const CODEX_SUMMARY_PREFIX =
 // What sesh-nautilus puts in front of a message that Codex kept.
 const NAUTILUS_PREFIX = '[sesh-nautilus: verbatim content';
 
-// Context that Codex puts in the user's place itself: tagged blocks and the
-// project's AGENTS.md.
-const isInjected = (text) => /^(<|# AGENTS\.md)/.test(text);
+// Context that Codex puts in the user's place itself: the project's AGENTS.md
+// and blocks in tags such as <environment_context>. HTML that a person pasted
+// has no underscore in its tags.
+const isInjected = (text) =>
+  /^(# AGENTS\.md|<[a-z]+_[a-z_]+[ >]|<(tools|skill|permissions instructions)>)/.test(
+    text,
+  );
 
 function count(lost, key, n = 1) {
   if (n > 0) lost[key] = (lost[key] || 0) + n;
