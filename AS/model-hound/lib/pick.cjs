@@ -25,6 +25,8 @@ const contextOf = (model) =>
 function unfit(model, need) {
   if (model.type === 'embedding') return 'it only makes embeddings';
   if (model.type === 'other') return "it isn't a chat model";
+  // Whoever names a model has decided the rest.
+  if (need.named) return null;
   if (model.cloud)
     return 'its server would send the text on to another company or machine';
   if (need.tools && model.tools === false) return "it can't call tools";
@@ -63,6 +65,8 @@ function reasons(model, need) {
         ? `takes in ${context} tokens, less than the ${need.context} asked for`
         : `takes in ${context} tokens`,
     );
+  if (model.cloud)
+    parts.push('its server sends the text on to another company or machine');
   if (model.loaded) parts.push('already loaded');
   if (model.loaded === false) parts.push('has to load first');
   parts.push(

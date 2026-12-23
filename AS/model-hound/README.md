@@ -93,7 +93,7 @@ and in a large network only the 256 addresses around this machine's own.
 A model is ruled out when it only makes embeddings, when it can't call tools and
 the job needs them, when it's too big for this machine's memory, and when its
 server would pass the text on to somebody else, as Ollama does with its cloud
-models. Name such a model with `--model` and it's still refused.
+models. `--model` overrides all of these but the first.
 
 Among the rest, in this order:
 

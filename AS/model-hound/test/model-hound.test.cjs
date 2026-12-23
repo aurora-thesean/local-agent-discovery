@@ -139,6 +139,8 @@ test('Ollama: running size, capabilities, and models that run in a cloud', () =>
         choice.refused.find(({ model }) => model.cloud).why,
         /another company/,
       );
+      const named = await choose({ endpoint: url, model: 'made:671b-cloud' });
+      assert.match(named.why, /sends the text on/);
       // It can be loaded larger, so the job's size is asked for.
       assert.equal(choice.target.context, 20000);
     },
@@ -312,6 +314,8 @@ test('naming a model or a server wins', () =>
           .id,
         'made-up/one',
       );
+      const { target } = await choose({ endpoint: url, model: 'not-listed' });
+      assert.deepEqual([target.url, target.model], [url, 'not-listed']);
     },
   ));
 
