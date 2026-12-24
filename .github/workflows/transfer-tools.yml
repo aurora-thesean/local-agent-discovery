@@ -18,11 +18,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - name: sesh-hound finds the right folders
+        run: node --test AS/sesh-hound/test/folders.test.cjs
       - name: Behavioral, schema and installed-package acceptance
         shell: pwsh
         run: ./scripts/validate-transfer-tools.ps1 -OutputRoot (Join-Path $env:RUNNER_TEMP 'sesh-validation')
-      - name: sesh-hound finds the right folders
-        run: node --test AS/sesh-hound/test/folders.test.cjs
       - name: Registered standalone operation checks (Node 24)
         if: matrix.node == 24
         run: |
