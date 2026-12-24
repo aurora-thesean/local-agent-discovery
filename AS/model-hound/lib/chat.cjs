@@ -74,10 +74,13 @@ function stream(address, body, onEvent) {
   });
 }
 
+// Without a temperature the server's own setting counts. At 0, which looks like
+// the careful choice, gpt-oss was seen to repeat one thought without end.
+//
 // target: { url, model, kind, context }. For Ollama and LM Studio the context
 // is asked for as well: they set it when they load a model, and Ollama gives
 // 4,096 tokens unless it's told otherwise.
-function createChat(target, { maxTokens = 800, temperature = 0 } = {}) {
+function createChat(target, { maxTokens = 800, temperature } = {}) {
   const { url, model, kind, context } = target;
   let ready;
   return async (messages, overrides = {}) => {
