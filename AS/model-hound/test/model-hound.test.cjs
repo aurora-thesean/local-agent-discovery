@@ -347,6 +347,8 @@ test('LM Studio is asked to load the model with the size the job needs', () =>
         context_length: 12000,
       });
       assert.equal(asked.at(-1).body.model, 'one:1');
+      // The server's own temperature counts unless the caller names one.
+      assert.equal('temperature' in asked.at(-1).body, false);
     },
   ));
 
