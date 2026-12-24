@@ -41,16 +41,15 @@ below.
 ## Use
 
 ```bash
-sesh-nautilus --source <original-session-file> \
-              --target <converted-session-file> \
-              --output <output-file>
-              [--from-harness codex] [--to-harness claude-code] [--json]
+sesh-nautilus <converted-session-file> [<original-session-file>] [--output <file>] [--json]
 ```
 
-`--source` is the session in its *original* harness (boundaries are extracted
-from here). `--target` is the already-converted file in the *new* harness's
-format. `--output` gets the target file's content back, with boundary markers
-inserted at the correct points.
+The original is found by itself when it's a Codex session on this machine: a
+converted file keeps the time of each message, so the original is the log with
+the same moments in it. When two fit, both are named and nothing is written.
+The result goes next to the converted file, as `<name>.chambered.jsonl`, and
+never over another file. `--source`, `--target`, `--from-harness` and
+`--to-harness` still say it outright.
 
 ## What it actually does
 

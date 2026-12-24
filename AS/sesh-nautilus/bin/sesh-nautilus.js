@@ -18,9 +18,10 @@ const {
   createBoundaryExtractor,
   createBoundaryInserter,
 } = require('../lib/boundary-reconstruction.cjs');
+const { findSource, freeName, harnessOf } = require('../lib/find-files.cjs');
 
 function parseArgs(argv) {
-  const args = { fromHarness: 'codex', toHarness: 'claude-code' };
+  const args = { files: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--source') args.source = argv[++i];
@@ -30,6 +31,7 @@ function parseArgs(argv) {
     else if (a === '--to-harness') args.toHarness = argv[++i];
     else if (a === '--json') args.json = true;
     else if (a === '--help' || a === '-h') args.help = true;
+    else if (!a.startsWith('-')) args.files.push(a);
   }
   return args;
 }
@@ -39,14 +41,19 @@ function printHelp() {
 
 Usage:
   sesh-nautilus inspect|plan|project --help
-  sesh-nautilus --source <source-session-file> --target <target-session-file> --output <output-file>
-                [--from-harness codex] [--to-harness claude-code] [--json]
+  sesh-nautilus <converted-session-file> [<original-session-file>]
+                [--output <file>] [--from-harness codex] [--to-harness claude-code] [--json]
 
-  --source        Session file in the ORIGINAL harness (boundaries are extracted from here)
-  --target        Session file already converted into the TARGET harness's format
-  --output        Where to write the target file with boundaries inserted
-  --from-harness  Source harness (default: codex)
-  --to-harness    Target harness (default: claude-code)
+  Name the converted file, and the original too if you have it at hand. Either
+  order works, since each says which harness it's from.
+
+  --target        The session file already converted into the TARGET harness's format
+  --source        Session file in the ORIGINAL harness (boundaries are extracted from here).
+                  Default: the Codex session on this machine with the same moments in it
+  --output        Where to write the target file with boundaries inserted.
+                  Default: next to the converted file, as <name>.chambered.jsonl
+  --from-harness  Source harness (default: what the original is)
+  --to-harness    Target harness (default: what the converted file is)
   --json          Print machine-readable result instead of a summary line
   --help          Show this help
 
@@ -57,10 +64,24 @@ lib/boundary-reconstruction.js for additional harnesses.)`);
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.help || !args.source || !args.target || !args.output) {
+  if (args.help || (!args.target && !args.files.length)) {
     printHelp();
     process.exit(args.help ? 0 : 1);
   }
+  // Files without a flag in front say themselves which one they are.
+  for (const file of args.files) {
+    const side = harnessOf(file) === (args.fromHarness || 'codex') ? 'source' : 'target';
+    if (args[side]) throw new Error(`${file} and ${args[side]} are both the ${side}`);
+    args[side] = file;
+  }
+  if (!args.target) throw new Error('Name the converted session file too');
+  args.fromHarness ||= args.source ? harnessOf(args.source) || 'codex' : 'codex';
+  args.toHarness ||= harnessOf(args.target) || 'claude-code';
+  if (!args.source) {
+    args.source = findSource(args.target);
+    if (!args.json) console.log(`   original: ${args.source}`);
+  }
+  args.output ||= freeName(args.target);
 
   const resolvedOutput = path.resolve(args.output);
   const resolvedTarget = path.resolve(args.target);
