@@ -284,16 +284,14 @@ async function runAll(options) {
     if (options.jobs && !options.jobs.includes(task.id)) continue;
     for (const way of options.ways) {
       if (done.has(`${task.id}/${way}`)) continue;
-      const top = fs.realpathSync(
-        fs.mkdtempSync(path.join(os.homedir(), '.tern-run-')),
+      // Apart from each other, or a search in the folder above the job finds
+      // Codex's own logs.
+      const [top, home] = ['.tern-run-', '.tern-home-'].map((name) =>
+        fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), name))),
       );
       const watcher = await startWatcher(server);
       try {
-        const [home, folder] = [
-          path.join(top, 'home'),
-          path.join(top, task.project),
-        ];
-        fs.mkdirSync(home);
+        const folder = path.join(top, task.project);
         const session = makeTaskSession(task);
         const asked = { ...task, next: `${task.next} ${STYLE}` };
         makeWorkspace(folder, session);
@@ -373,7 +371,8 @@ async function runAll(options) {
         );
       } finally {
         watcher.stop();
-        fs.rmSync(top, { recursive: true, force: true });
+        for (const one of [top, home])
+          fs.rmSync(one, { recursive: true, force: true });
       }
     }
   }

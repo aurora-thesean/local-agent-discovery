@@ -133,3 +133,9 @@ the start fell from 4,383 to 818 tokens.
 Expected of gpt-oss-20b, out of 8: **rules** 8, **roomy** 5, **pointer** 4,
 **plain** 3, **tern** 3, **none** 0. Expected of the time: less than half for
 every way.
+
+This round was started twice. In the first start, Codex's own logs lay in the
+folder above the job, the model searched that folder, and thousands of tokens
+of its own log came back. That's a fault of the test, and the earlier rounds had
+it too. The two answers from that start, **rules** finished and **roomy** with one
+rule of three, are in `results/harness-gpt-oss-20b-fitted-stopped.jsonl`.
