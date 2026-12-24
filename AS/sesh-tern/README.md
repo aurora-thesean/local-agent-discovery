@@ -68,8 +68,9 @@ Not reliably. In a test on small coding jobs, Qwen 3.5 9B finished four jobs of
 eight this way, and seven of eight when the agreed rules were written out for it.
 What gets lost is mostly what the agent settled by itself.
 [The results](benchmark/RESULTS-NEXT-STEP.md) say how far to trust that. Having
-the model write the rules out by itself first didn't help, so put the ones that
-matter into the next step yourself.
+the model write the rules out by itself first didn't help, and neither did
+repeating everything that was said. So put the ones that matter into the next step
+yourself.
 
 ## Limits
 
@@ -80,8 +81,8 @@ matter into the next step yourself.
 - **Pictures aren't carried**, and neither are web searches.
 - **Ollama decides on the window by itself.** Codex can't ask it for more. If
   it's too small, `sesh-tern` says so, and `OLLAMA_CONTEXT_LENGTH` sets it.
-- It was run for real with Codex 0.180.0 on llama.cpp. LM Studio and vLLM were
-  never tried, and neither was a session from real work.
+- It was run for real with Codex 0.180.0 on llama.cpp. LM Studio, Ollama and
+  vLLM were never tried, and neither was a session from real work.
 
 An earlier version kept a chain of rewritten summaries and talked to the model
 itself. It [did no better than a fork](benchmark/RESULTS-NEXT-STEP.md) and took

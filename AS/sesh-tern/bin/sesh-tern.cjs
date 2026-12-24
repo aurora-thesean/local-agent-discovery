@@ -126,6 +126,8 @@ async function main(args) {
             `Loading ${target.model} at ${url}. That may take minutes, and stops after ${minutes}`,
           ),
       });
+  if (!options.dryRun)
+    say('Asking the model three small made-up questions first');
   const { wordsReach, laterInstructions } = options.dryRun
     ? { wordsReach: null, laterInstructions: true }
     : await probe({ url: target.url, model });

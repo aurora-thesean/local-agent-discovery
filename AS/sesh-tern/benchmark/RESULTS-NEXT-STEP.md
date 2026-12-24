@@ -103,6 +103,11 @@ Expected were 6 and 3. So this model can do the work when it knows the rules. Al
 four failures lost what the agent had settled by itself, as with the 20B model.
 Each job ran once per way, so a difference of one job means nothing.
 
+`sesh-tern` also ran once on the server that drops the agent's words, with the
+20B model and its own template. It noticed that, put the words into the results of
+the commands, and finished the job, amounts, with the settled detail kept. A plain
+fork had finished 0 of 4 there.
+
 ## Can the model write the rules out by itself?
 
 No sign of it. Two ways were tried with the same 20B model on the server that
@@ -120,6 +125,15 @@ neither way was ahead. The last three jobs weren't run, because this model isn't
 one that the people this is for can load. So `sesh-tern` doesn't do either. What
 helps for certain is to write the rules into the next step yourself:
 `sesh-tern "Do the next step. Keep to these rules: ..."`.
+
+## Does it help to repeat what was said?
+
+Not enough to show. `sesh-tern` was given an option that repeated everything the
+user and the agent had said beside the next step, without the files in between.
+Qwen 3.5 9B finished 2 of 4 jobs that way, against 3 of 4 without it on the same
+jobs. The measure for help, seven of eight, was then out of reach, so the test
+was stopped and the option wasn't kept. The model had the sentence right in front
+of it and still didn't treat it as a rule. Written as a rule, it did.
 
 ## Against the predictions
 

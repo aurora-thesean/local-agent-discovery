@@ -224,3 +224,22 @@ Expected, out of 8: **rules** 6, **command** 3. The 9B is weaker at code than th
 about 4 tokens a second, less than half of what the 20B did, so a job should take
 10 to 20 minutes. If **rules** finishes fewer than 4, the model is the limit, and
 no way of carrying a session over will help.
+
+## Saying again what was said
+
+Written on 2026-12-24, after the eight jobs above and before any answer to this.
+**rules** finished 7 of 8 and **command** 4 of 8. All four failures lost what the
+agent had settled, one sentence among pages of printed files. The user's rules
+survived but for one.
+
+So one more way was added, which needs no model: **recap** is **command**, with
+what the user and the agent said put once more beside the next step, word for
+word and without anything that commands printed, up to about 2,000 tokens and the
+newest kept. It picks nothing out.
+
+Expected, out of 8: 6. Seven or more counts as help, by the same measure as
+before, a gain of three. **The made-up sessions suit this idea**: the agent says
+little in them, so everything fits. In long real sessions the oldest part drops
+out, and this test can't show how much that costs.
+
+It was stopped after four jobs, when two had failed and seven was out of reach.
