@@ -159,11 +159,18 @@ computer, with stand-in servers. It has never been tried on a Mac.
 whether it answered. That's the first thing to try when it's slow or finds
 nothing.
 
+Where the system itself takes more than two seconds to answer, as on a very busy
+Windows computer, its answer is kept for ten minutes and not asked for again. A
+server that you start on an unusual port in that time isn't noticed, and neither
+is another machine that takes over a trusted server's address.
+
 ## What it keeps
 
 `speed.json` in `~/.local/state/model-hound`, or in `%LOCALAPPDATA%\model-hound`
-on Windows: addresses, model names and speeds. `loads.json` holds which models loaded or
-failed to, with the server's reason. No text of yours. `trust.json` beside them
+on Windows: addresses, model names and speeds. `loads.json` holds which models
+loaded or failed to, with the server's reason. `answers.json` holds the system's
+answers on a slow computer: addresses on your network and open ports. No text of
+yours. `trust.json` beside them
 holds the networks you allowed and the servers you trust.
 
 ## License

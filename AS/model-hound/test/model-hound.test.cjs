@@ -23,6 +23,7 @@ const { untilFrom } = require('../lib/nearby.cjs');
 const { isTrusted, trust } = require('../lib/trust.cjs');
 const { fromLsof, fromNetstat, fromProc } = require('../lib/ports.cjs');
 const { rememberSpeed } = require('../lib/speed.cjs');
+const system = require('../lib/run.cjs');
 const { split } = require('../lib/chat.cjs');
 
 const HOUND = path.join(__dirname, '../bin/model-hound.cjs');
@@ -608,6 +609,20 @@ test('the command names a model to load, and loads it only when told', () =>
       );
     },
   ));
+
+test('a slow answer from the system is kept for a while, a quick one is not', async () => {
+  const ask = (more) =>
+    system.run(process.execPath, ['-p', 'Math.random()'], more);
+  assert.notEqual(await ask({ slow: 1e6 }), await ask({ slow: 1e6 }));
+  const first = await ask({ slow: 0 });
+  assert.equal(await ask(), first);
+  assert.notEqual(await ask({ fresh: true }), first);
+  const file = path.join(home, 'answers.json');
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const one of Object.values(kept)) one.at -= 11 * 60 * 1000;
+  fs.writeFileSync(file, JSON.stringify(kept));
+  assert.notEqual(await ask(), first);
+});
 
 test('a server that answers late is not called absent', () =>
   using(

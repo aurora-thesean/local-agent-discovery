@@ -49,14 +49,18 @@ let noted;
 async function neighbours(...expected) {
   const known = await (noted ??= readNeighbours());
   if (expected.every((one) => known.has(one))) return known;
-  return (noted = readNeighbours());
+  return (noted = readNeighbours({ fresh: true }));
 }
 
-async function readNeighbours() {
+async function readNeighbours(options) {
   const text =
     process.platform === 'linux'
       ? read('/proc/net/arp')
-      : await run('arp', process.platform === 'win32' ? ['-a'] : ['-an']);
+      : await run(
+          'arp',
+          process.platform === 'win32' ? ['-a'] : ['-an'],
+          options,
+        );
   const found = new Map();
   for (const line of text.split('\n')) {
     const address = /\b(\d{1,3}(?:\.\d{1,3}){3})\b/.exec(line)?.[1];
