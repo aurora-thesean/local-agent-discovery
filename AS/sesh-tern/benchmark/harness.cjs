@@ -378,8 +378,15 @@ async function runAll(options) {
   }
 }
 
-function printTable(label) {
-  const all = readLines(path.join(RESULTS, `harness-${label}.jsonl`));
+// Labels with commas are read together, and a later one replaces the same job
+// and way in an earlier one.
+function printTable(labels, jobs) {
+  const latest = new Map();
+  for (const label of labels.split(','))
+    for (const row of readLines(path.join(RESULTS, `harness-${label}.jsonl`)))
+      if (!jobs || jobs.includes(row.job))
+        latest.set(`${row.job}/${row.way}`, row);
+  const all = [...latest.values()];
   const ways = Object.keys(WAYS).filter((way) =>
     all.some((row) => row.way === way),
   );
@@ -497,7 +504,8 @@ async function main() {
       minutes: { type: 'string', default: '45' },
     },
   });
-  if (positionals[0] === 'table') return printTable(values.label);
+  if (positionals[0] === 'table')
+    return printTable(values.label, values.jobs?.split(','));
   if (positionals[0] !== 'run') throw new Error('Say "run" or "table"');
   await runAll({
     ...values,
