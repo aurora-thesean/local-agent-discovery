@@ -333,13 +333,7 @@ async function runAll(options) {
         makeWorkspace(folder, session);
         fs.writeFileSync(
           path.join(home, 'config.toml'),
-          config(
-            watcher.port,
-            model,
-            window,
-            roomFor(way, options),
-            options,
-          ),
+          config(watcher.port, model, window, roomFor(way, options), options),
         );
         const id = crypto.randomUUID();
         const lines = rollout(session, folder, id);
