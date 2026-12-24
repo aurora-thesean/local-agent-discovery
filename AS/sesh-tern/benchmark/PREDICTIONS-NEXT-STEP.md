@@ -148,3 +148,7 @@ recommend, with a temperature of 1.0 and a top_p of 1.0. Qwen3 4B's loop, which
 is why it was put aside, may have had the same cause. The two answers from this
 start are in the same `-stopped` file. From here on, one run of a job is one roll
 of the dice.
+
+After two jobs, **pointer** and **none** were left out again, to give the four
+others more jobs in the time there is. **pointer** had finished neither job, in 3
+and 31 minutes.
