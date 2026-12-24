@@ -22,7 +22,7 @@ function describeModel(model) {
 
 const describeServer = (server) =>
   [
-    `${server.kind || 'A server'} at ${server.url}`,
+    `${server.kind || 'A server'} at ${server.url}${server.trusted === false ? '  NOT TRUSTED YET' : ''}${server.trusted ? '  trusted' : ''}`,
     ...(server.locked ? ['  It wants a key before it says anything.'] : []),
     ...(!server.locked && !server.models.length ? ['  It has no models.'] : []),
     ...server.models.map((model) => describeModel({ ...model, server })),
@@ -54,4 +54,51 @@ function describeNothing({ servers, asked, refused, need }) {
   ].join('\n');
 }
 
-module.exports = { describeNothing, describePick, describeServer };
+// Settings from each server's documentation.
+const OPENING_UP = `Most servers only answer their own machine until they're told otherwise. On the
+machine that runs it:
+  LM Studio   turn on "Serve on Local Network", or: lms server start --bind 0.0.0.0
+  Ollama      set OLLAMA_HOST=0.0.0.0:11434 and start it again
+  llama.cpp   llama-server --host 0.0.0.0 ...
+  vLLM        vllm serve --host 0.0.0.0 ...
+Its firewall has to let the port through as well. From then on, everybody on
+that network can use it.`;
+
+const trustCommand = (server) =>
+  `model-hound trust ${server.host}:${server.port} --once | --for 8h | --always`;
+
+function describeNearby({ servers, unasked }) {
+  const parts = servers.map(describeServer);
+  if (servers.length) parts.push(howToTrust(servers[0]));
+  for (const { range } of unasked)
+    parts.push(
+      `Didn't look on the network ${range}. To allow it, now and later: model-hound network --look`,
+    );
+  return parts.join('\n\n');
+}
+
+const howToTrust = (server) =>
+  [
+    'Nothing is sent to a server until it is trusted. To trust this one:',
+    `  model-hound trust ${server.host}:${server.port} --once      for one job`,
+    `  model-hound trust ${server.host}:${server.port} --for 8h    for a while (m, h or d)`,
+    `  model-hound trust ${server.host}:${server.port} --always    until you forget it`,
+  ].join('\n');
+
+const describeTrust = (entry) => {
+  let time = 'always';
+  if (entry.until) time = `until ${entry.until}`;
+  if (entry.once) time = 'for one job';
+  return `${entry.host}:${entry.port}  ${entry.kind || 'unknown server'}, ${time}, on ${entry.range}${entry.mac ? '' : ', known by its address only'}`;
+};
+
+module.exports = {
+  OPENING_UP,
+  describeNearby,
+  describeTrust,
+  howToTrust,
+  trustCommand,
+  describeNothing,
+  describePick,
+  describeServer,
+};

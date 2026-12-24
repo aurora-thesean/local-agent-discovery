@@ -34,7 +34,8 @@ That is real output from two made-up sessions.
 
 `model-hound` does the same for the open models you run. It finds LM Studio,
 Ollama, llama.cpp and vLLM without being told where they are, and picks a model
-that suits the job. [How it picks](AS/model-hound/README.md).
+that suits the job. With your say-so, it finds them on other computers on your
+network as well. [How it picks](AS/model-hound/README.md).
 
 The same install also provides `sesh-stork`. To remove all three, run
 `npm uninstall -g local-agent-discovery`.
