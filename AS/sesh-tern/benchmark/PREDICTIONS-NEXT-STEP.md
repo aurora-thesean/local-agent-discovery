@@ -139,3 +139,12 @@ folder above the job, the model searched that folder, and thousands of tokens
 of its own log came back. That's a fault of the test, and the earlier rounds had
 it too. The two answers from that start, **rules** finished and **roomy** with one
 rule of three, are in `results/harness-gpt-oss-20b-fitted-stopped.jsonl`.
+
+And once more. The server had been set to always take the likeliest next word,
+so that runs could be repeated. That makes models go round in circles, and in
+the first **plain** run of this round the model wrote 3,500 tokens of one thought
+until it was stopped. The server now samples the way the model's makers
+recommend, with a temperature of 1.0 and a top_p of 1.0. Qwen3 4B's loop, which
+is why it was put aside, may have had the same cause. The two answers from this
+start are in the same `-stopped` file. From here on, one run of a job is one roll
+of the dice.
