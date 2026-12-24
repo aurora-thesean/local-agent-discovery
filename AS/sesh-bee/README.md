@@ -20,11 +20,11 @@ This tool is subclassed from `slurp-splat-microfiche.mjs`, a one-shot test scrip
 ## Usage
 
 ```bash
-node slurp-splat.mjs <path-to-session.jsonl> [output.md] [maxLines]
+node slurp-splat.mjs [session.jsonl or session id] [output.md] [maxLines]
 ```
 
 **Parameters:**
-- `path-to-session.jsonl`: Path to Claude Code session JSONL file
+- `session` (optional): A Claude Code session, by its file or id (default: the newest one from this folder)
 - `output.md` (optional): Output markdown file path (default: `microfiche-output.md`)
 - `maxLines` (optional): Maximum lines to process from JSONL (default: entire file)
 

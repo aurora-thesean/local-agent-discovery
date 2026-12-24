@@ -21,6 +21,8 @@ jobs:
       - name: Behavioral, schema and installed-package acceptance
         shell: pwsh
         run: ./scripts/validate-transfer-tools.ps1 -OutputRoot (Join-Path $env:RUNNER_TEMP 'sesh-validation')
+      - name: Commands with nothing typed that they can find out
+        run: node --test lib/session-facts.test.cjs AS/sesh-falcon/test/preflight.test.js
       - name: Registered standalone operation checks (Node 24)
         if: matrix.node == 24
         run: |
