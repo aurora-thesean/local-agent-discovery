@@ -5,8 +5,8 @@ model had answered one of these jobs. An earlier plan in this file's history
 sent each job as a single chat request. It was dropped before it gave any
 answers, because a model without tools can't do the work.
 
-The first benchmark asked a model questions about inherited work. Aurora
-Thesean, who the tools in this repository are built for, replied that local
+The first benchmark asked a model questions about inherited work. The human
+who runs this swarm, for whom these tools are built, replied that local
 models fall short in practice on doing the work and on speed, not on access,
 and that unreadable Codex summaries may be a problem they have never had. This
 test asks whether `sesh-tern` does anything that a coding harness with a local
