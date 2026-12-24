@@ -111,3 +111,25 @@ than **plain**, and finishes about half its jobs.
 After the first job, **pointer** and **none** were left out of the rest to save
 time. **pointer** had taken 20 minutes and left no file. This was decided after
 seeing that one result, so its single run says little.
+
+## The instructions were the bigger problem
+
+Written on 2026-12-24, after one job by every way that inherits something. None
+finished it, and most of the time went into one mistake. Codex tells every
+model to edit files with `apply_patch`. To a model it doesn't know, it doesn't
+give that tool, and the model called an empty `apply_patch` in the shell again
+and again. Twice it left no file and once it said it had written one. Those
+runs stay in `results/harness-gpt-oss-20b.jsonl`.
+
+So the whole test runs again with [instructions.md](instructions.md) in place
+of Codex's own. It's short, it names the tools that are really there, and it
+says nothing about inherited work. Everything else stays, except that Codex now
+compacts at 5,000 tokens, because the shorter instructions leave more room and
+the session would fit otherwise.
+
+It was tried once on a job that isn't in the test. What the model had to read at
+the start fell from 4,383 to 818 tokens.
+
+Expected of gpt-oss-20b, out of 8: **rules** 8, **roomy** 5, **pointer** 4,
+**plain** 3, **tern** 3, **none** 0. Expected of the time: less than half for
+every way.

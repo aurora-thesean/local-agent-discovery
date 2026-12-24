@@ -5,6 +5,8 @@
 //   node benchmark/harness.cjs run   --codex PATH --server URL --model NAME --label LABEL
 //   node benchmark/harness.cjs table --label LABEL
 //
+// --instructions FILE replaces the instructions that Codex gives every model.
+//
 // The server must offer /v1/responses and /v1/chat/completions, as
 // llama-server does. Each run gets its own Codex home and working folder, and
 // Codex keeps the model's commands in its sandbox. Results are added to
@@ -27,7 +29,11 @@ const { buildContext, rebuild } = require('../lib/context.cjs');
 const LEFT_OUT = ['multi_agent', 'goals', 'plugins', 'apps', 'view_image'];
 const COMPACTING = 'CONTEXT CHECKPOINT COMPACTION';
 
-const config = (port, model, window, limit) => `model = "${model}"
+const config = (port, model, window, limit, instructions) => `${
+  instructions
+    ? `model_instructions_file = ${JSON.stringify(path.resolve(instructions))}\n`
+    : ''
+}model = "${model}"
 model_provider = "local"
 model_context_window = ${window}
 model_auto_compact_token_limit = ${limit}
@@ -293,7 +299,13 @@ async function runAll(options) {
         makeWorkspace(folder, session);
         fs.writeFileSync(
           path.join(home, 'config.toml'),
-          config(watcher.port, model, window, roomFor(way, options)),
+          config(
+            watcher.port,
+            model,
+            window,
+            roomFor(way, options),
+            options.instructions,
+          ),
         );
         const id = crypto.randomUUID();
         const lines = rollout(session, folder, id);
@@ -342,6 +354,8 @@ async function runAll(options) {
           model,
           window,
           limit: roomFor(way, options),
+          instructions:
+            options.instructions && path.basename(options.instructions),
           budget,
           seconds,
           exit: run.code,
@@ -480,6 +494,7 @@ async function main() {
       budget: { type: 'string', default: '3000' },
       window: { type: 'string', default: '16384' },
       limit: { type: 'string', default: '9000' },
+      instructions: { type: 'string' },
       minutes: { type: 'string', default: '45' },
     },
   });
