@@ -54,22 +54,28 @@ function grade(question, reply) {
   return has('unknown') ? 'unknown' : 'wrong';
 }
 
+// Compacts a session the way an agent does: each summary starts from the last.
+async function compact(session, ask) {
+  const summaries = [];
+  for (const window of session.windows.slice(0, -1)) {
+    const before = summaries.at(-1);
+    const reply = await ask([
+      {
+        role: 'user',
+        content: `${before ? `Summary of the work before this:\n${before}\n\n` : ''}${transcript(window)}\n\n${COMPACT_PROMPT}`,
+      },
+    ]);
+    summaries.push(reply.text);
+  }
+  return summaries;
+}
+
 async function makeSummaries({ ask, model, sessions }) {
   const file = path.join(RESULTS, 'source-summaries.jsonl');
   const done = new Set(readLines(file).map((row) => row.seed));
   for (let seed = 1; seed <= sessions; seed++) {
     if (done.has(seed)) continue;
-    const summaries = [];
-    for (const window of makeSession(seed).windows.slice(0, -1)) {
-      const before = summaries.at(-1);
-      const reply = await ask([
-        {
-          role: 'user',
-          content: `${before ? `Summary of the work before this:\n${before}\n\n` : ''}${transcript(window)}\n\n${COMPACT_PROMPT}`,
-        },
-      ]);
-      summaries.push(reply.text);
-    }
+    const summaries = await compact(makeSession(seed), ask);
     addLine(file, { seed, model, summaries });
     console.log(
       `session ${seed}: ${summaries.map((s) => s.length)} characters`,
@@ -275,7 +281,10 @@ async function main() {
   throw new Error('Say "summaries", "answers" or "table"');
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+module.exports = { RESULTS, addLine, compact, load, readLines };
+
+if (require.main === module)
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
