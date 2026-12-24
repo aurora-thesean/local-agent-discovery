@@ -4,10 +4,12 @@ const { parseArgs } = require('node:util');
 const { choose, createChat } = require('../lib/index.cjs');
 const { ready } = require('../lib/chat.cjs');
 const {
+  describeLoad,
   describeNearby,
   describeNothing,
   describePick,
   describeServer,
+  describeWait,
   trustCommand,
 } = require('../lib/explain.cjs');
 
@@ -40,7 +42,7 @@ Your own choice wins:
   --endpoint <url>     Use this server
   --model <name>       Use this model, and load it if it isn't loaded
   --load               Allow it to load a model when none that fits is loaded
-  --wait <minutes>     How long loading may take (default 5)
+  --wait <minutes>     How long to wait for loading (default 30)
 
   --json               Machine-readable output
 
@@ -76,7 +78,7 @@ async function main(argv) {
       endpoint: { type: 'string' },
       model: { type: 'string' },
       load: { type: 'boolean', default: false },
-      wait: { type: 'string', default: '5' },
+      wait: { type: 'string', default: '30' },
       look: { type: 'boolean' },
       'no-look': { type: 'boolean', default: false },
       once: { type: 'boolean', default: false },
@@ -123,10 +125,8 @@ async function main(argv) {
     console.error(describePick(choice));
     target.model = await ready(target, {
       minutes,
-      onLoad: ({ model: one, url }) =>
-        console.error(
-          `Loading ${one} at ${url}. That may take minutes, and stops after ${minutes}.`,
-        ),
+      onLoad: (load) => console.error(describeLoad(load)),
+      onWait: (load) => console.error(describeWait(load)),
     });
     target.loaded = true;
     delete target.nearby;

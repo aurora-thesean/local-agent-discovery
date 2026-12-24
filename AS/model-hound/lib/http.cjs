@@ -9,7 +9,7 @@ const LIMIT = 4 * 1024 * 1024;
 // says nothing, so waiting longer tells no more.
 const CONNECT = 5000;
 
-function request(address, { body, timeout = 1500 } = {}) {
+function request(address, { body, timeout = 1500, signal } = {}) {
   const url = new URL(address);
   const client = url.protocol === 'https:' ? https : http;
   return new Promise((resolve) => {
@@ -29,7 +29,7 @@ function request(address, { body, timeout = 1500 } = {}) {
       (response) => {
         const parts = [];
         let size = 0;
-        response.on('error', () => end({ status: 0 }));
+        response.on('error', () => end({ status: 0, taken: true }));
         response.on('data', (part) => {
           parts.push(part);
           size += part.length;
@@ -59,7 +59,8 @@ function request(address, { body, timeout = 1500 } = {}) {
         taken = true;
       }),
     );
-    call.on('error', (error) => end({ status: 0, code: error.code }));
+    call.on('error', (error) => end({ status: 0, code: error.code, taken }));
+    signal?.addEventListener('abort', () => end({ status: 0 }), { once: true });
     call.end(body ? JSON.stringify(body) : undefined);
   });
 }

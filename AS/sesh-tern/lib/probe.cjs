@@ -6,7 +6,11 @@ const WORDS = 'The blue folder comes first and the green one last. '.repeat(4);
 
 const body = (model, words, later) => ({
   model,
+  instructions: 'You work with files.',
   input: [
+    ...(later
+      ? [{ type: 'message', role: 'developer', content: 'Keep to the folder.' }]
+      : []),
     { type: 'message', role: 'user', content: 'Look at the folder.' },
     ...(words
       ? [
@@ -53,11 +57,11 @@ const body = (model, words, later) => ({
 // Codex adds instructions of its own after the start of a conversation. Some
 // chat templates, Qwen 3.5's among them, refuse everything when they see one.
 async function takesLaterInstructions({ url, model }) {
-  const { status } = await request(`${url}/v1/responses`, {
+  const { status, json } = await request(`${url}/v1/responses`, {
     body: body(model, '', true),
     timeout: 10 * 60 * 1000,
   });
-  return status >= 200 && status < 300;
+  return status >= 200 && status < 300 && !json?.error;
 }
 
 // Do the words an agent says next to a tool call reach the model? If they do,
@@ -76,7 +80,7 @@ async function probe({ url, model }) {
       throw new Error(
         `The server at ${url} didn't answer a small test request`,
       );
-    if (status >= 300)
+    if (status >= 300 || json?.error)
       throw new Error(
         `The server at ${url} refused a small test request: ${json?.error?.message || json?.error || status}`,
       );

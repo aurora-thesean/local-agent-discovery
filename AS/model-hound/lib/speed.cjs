@@ -51,7 +51,21 @@ function rememberSpeed(url, id, { read, written }) {
   });
 }
 
-const historyOf = (url, id) => readFile('loads.json')[keyOf(url, id)] || null;
+// An earlier version took a slow load for a failed one.
+function historyOf(url, id) {
+  const { failed, ...rest } = readFile('loads.json')[keyOf(url, id)] || {};
+  const known =
+    failed && !/^not done after/.test(failed.why) ? { failed, ...rest } : rest;
+  return Object.keys(known).length ? known : null;
+}
+
+// Noted before a load, so that a run that was cut off isn't followed by a
+// second load of the same model.
+function rememberStart(url, id, started = new Date().toISOString()) {
+  const all = readFile('loads.json');
+  all[keyOf(url, id)] = { ...all[keyOf(url, id)], started };
+  writeFile('loads.json', all);
+}
 
 // A model that works again after it failed is no longer held back.
 function rememberLoad(url, id, failure) {
@@ -73,6 +87,7 @@ module.exports = {
   readFile,
   rememberLoad,
   rememberSpeed,
+  rememberStart,
   speedOf,
   writeFile,
 };

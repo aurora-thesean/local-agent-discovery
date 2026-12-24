@@ -2,7 +2,13 @@
 const http = require('node:http');
 const https = require('node:https');
 const { request } = require('./http.cjs');
-const { rememberLoad, rememberSpeed } = require('./speed.cjs');
+const { identify } = require('./identify.cjs');
+const {
+  historyOf,
+  rememberLoad,
+  rememberSpeed,
+  rememberStart,
+} = require('./speed.cjs');
 const { useUp } = require('./trust.cjs');
 
 // Some servers leave a model's thinking inside its reply.
@@ -175,41 +181,152 @@ function createChat(
   };
 }
 
-const MINUTES = 5;
+// A 9B model has taken nine minutes to load on a real computer.
+const MINUTES = 30;
+// LM Studio goes on loading when nobody waits any more. For this long, a load
+// that was started is watched and not asked for a second time.
+const UNDERWAY = 15 * 60 * 1000;
+// A server can report an error and have the model loaded shortly after.
+const DOUBT = 60 * 1000;
+const LOOK = 10 * 1000;
 
-// Loads the model if it isn't loaded, with a limit, and remembers how that
-// went. Only a model that was named, or picked with loading allowed, gets here
-// without being loaded.
-async function ready(target, { minutes = MINUTES, onLoad = () => {} } = {}) {
-  const { url, model, key, loaded, nearby } = target;
+// Until the time is up, or before that when the promise settles.
+const pause = (time, sooner) =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, time);
+    sooner?.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+
+// Loads the model if it isn't loaded, and remembers how that went. Only a
+// model that was named, or picked with loading allowed, gets here without
+// being loaded. Slowness is never taken for failure: the server's own list
+// says when the model is there.
+async function ready(
+  target,
+  {
+    minutes = MINUTES,
+    onLoad = () => {},
+    onWait = () => {},
+    doubt = DOUBT,
+    look: every = LOOK,
+  } = {},
+) {
+  const { url, model, key, kind, loaded, nearby } = target;
   // Trust for one use ends here, before any text goes out.
   if (nearby) useUp(nearby, { id: nearby.network });
   if (loaded === true) return model;
-  onLoad({ model, url, minutes });
-  try {
-    const id = await load(target, minutes * 60 * 1000);
-    rememberLoad(url, key || model);
-    return id;
-  } catch (error) {
-    // A server that can't be reached says nothing about its models.
-    if (error.unreachable) throw error;
-    rememberLoad(url, key || model, error.message);
-    throw new Error(
-      `${model} didn't load at ${url}: ${error.message}. It won't be picked there again unless it's named`,
-      { cause: error },
+  const name = key || model;
+  const look = async () => {
+    const models = (await identify(url, { timeout: LOOK }))?.models || [];
+    const running = models.filter((one) => one.loaded === true);
+    return {
+      id: running.find((one) => (one.key || one.id) === name)?.id,
+      others: running.map((one) => one.id),
+    };
+  };
+  const now = await look();
+  if (now.id) return now.id;
+
+  const begun = kind === 'LM Studio' && historyOf(url, name)?.started;
+  // When the load that's being watched was asked for.
+  let since = begun ? Date.parse(begun) : 0;
+  const fresh = () => Math.abs(Date.now() - since) < UNDERWAY;
+  const underway = fresh();
+  onLoad({ model, url, minutes, others: now.others, underway });
+  if (!underway) rememberStart(url, name);
+
+  const started = Date.now();
+  const limit = minutes * 60 * 1000;
+  const letGo = new AbortController();
+  const send = () => {
+    const box = {};
+    box.done = askToLoad(target, limit + LOOK, letGo.signal).then(
+      (id) => (box.id = id),
+      (error) => (box.error = error),
     );
+    return box;
+  };
+  let asked = underway ? null : send();
+  let doubted;
+  let told = 0;
+  try {
+    for (;;) {
+      const spent = Date.now() - started;
+      if (asked?.id) break;
+      // A connection that broke says nothing about the load.
+      if (asked?.error?.broken) {
+        asked = null;
+        since = Date.now();
+      }
+      if (asked?.error) {
+        // A server that can't be reached says nothing about its models.
+        if (asked.error.unreachable) {
+          rememberStart(url, name, null);
+          throw asked.error;
+        }
+        if (!doubted) {
+          doubted = Date.now();
+          onWait({ model, trouble: asked.error.message });
+        }
+        if (Date.now() - doubted >= doubt || spent >= limit) {
+          rememberLoad(url, name, asked.error.message);
+          throw new Error(
+            `${model} didn't load at ${url}: ${asked.error.message}. It won't be picked there again unless it's named`,
+            { cause: asked.error },
+          );
+        }
+      } else if (spent >= limit)
+        throw new Error(
+          kind === 'Ollama'
+            ? `${model} wasn't loaded at ${url} after ${minutes} minutes. Ollama stops loading when nobody waits for it, so give it longer with --wait`
+            : `${model} is still loading at ${url} after ${minutes} minutes. That isn't a failure. Run this again later, and it goes on waiting or uses the model`,
+        );
+      // Nothing came of the earlier load, so it's asked for after all.
+      if (!asked && !fresh()) {
+        rememberStart(url, name);
+        asked = send();
+      }
+      const minute = Math.floor(spent / 60000);
+      if (minute > told) onWait({ model, minutes: (told = minute) });
+      const left = Math.min(
+        limit - spent,
+        asked?.error ? doubted + doubt - Date.now() : Infinity,
+      );
+      await pause(
+        Math.min(every, Math.max(left, 10)),
+        asked?.error ? null : asked?.done,
+      );
+      if (asked?.id) break;
+      const { id } = await look();
+      if (id) {
+        rememberLoad(url, name);
+        return id;
+      }
+    }
+    rememberLoad(url, name);
+    return asked.id;
+  } finally {
+    letGo.abort();
   }
 }
 
-async function load({ url, model, key, kind, context }, timeout) {
+// Sends the request that makes the server load the model, and gives the name
+// under which it's then found.
+async function askToLoad({ url, model, key, kind, context }, timeout, signal) {
   const ask = async (path, body) => {
-    const started = performance.now();
-    const { status, json } = await request(`${url}${path}`, { body, timeout });
+    const { status, json, late, taken } = await request(`${url}${path}`, {
+      body,
+      timeout,
+      signal,
+    });
     if (status && status < 300) return json;
     const given = json?.error?.message || json?.error || json?.message;
     if (status) throw new Error(given || `the server answered ${status}`);
-    if (performance.now() - started >= timeout - 50)
-      throw new Error(`not done after ${timeout / 60000} minutes`);
+    if (late || taken)
+      throw Object.assign(new Error('the server broke off'), { broken: true });
     throw Object.assign(new Error(`The server at ${url} can't be reached`), {
       unreachable: true,
     });

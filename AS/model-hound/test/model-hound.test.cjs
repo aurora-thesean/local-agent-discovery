@@ -24,7 +24,7 @@ const { isTrusted, trust } = require('../lib/trust.cjs');
 const { fromLsof, fromNetstat, fromProc } = require('../lib/ports.cjs');
 const { rememberSpeed } = require('../lib/speed.cjs');
 const system = require('../lib/run.cjs');
-const { split } = require('../lib/chat.cjs');
+const { ready, split } = require('../lib/chat.cjs');
 
 const HOUND = path.join(__dirname, '../bin/model-hound.cjs');
 
@@ -593,11 +593,13 @@ test('the command names a model to load, and loads it only when told', () =>
         'load',
         '--model',
         'made-up/huge',
+        '--wait',
+        '0.01',
         '--endpoint',
         url,
       ]);
       assert.equal(failed.code, 1);
-      assert.match(failed.stderr, /Loading made-up\/huge at .* stops after 5/);
+      assert.match(failed.stderr, /Loading made-up\/huge at /);
       assert.match(failed.stderr, /didn't load at .*insufficient memory/);
       // From now on the one that failed isn't offered.
       const now = await run(['load', '--endpoint', url]);
@@ -634,29 +636,95 @@ test('a server that answers late is not called absent', () =>
       ),
   ));
 
-test('loading ends at its limit, and that counts as a failure', () =>
-  using(
-    fake.studio([fake.studioModel('made-up/endless')], {
-      '/api/v1/models/load': (_, response) => {
-        setTimeout(() => response.end(), 5000).unref();
+// A stand-in LM Studio whose load request never gets an answer. The model
+// turns up in its list when come() is called.
+function slowStudio(key, answer = () => {}) {
+  const model = fake.studioModel(key);
+  const other = fake.studioModel('made-up/other', {
+    loaded_instances: [{ id: 'other:1', config: { context_length: 4096 } }],
+  });
+  const loads = [];
+  return {
+    loads,
+    come: () =>
+      (model.loaded_instances = [
+        { id: `${key}:1`, config: { context_length: 8192 } },
+      ]),
+    routes: fake.studio([model, other], {
+      '/api/v1/models/load': (body, response) => {
+        loads.push(body);
+        // Taken, and not answered yet.
         response.writeHead(200);
-        return undefined;
+        response.flushHeaders();
+        answer(response);
       },
     }),
-    async ({ url }) => {
-      const started = Date.now();
-      const { code, stderr } = await run([
+  };
+}
+const loadTarget = (url, model) => ({
+  url,
+  model,
+  key: model,
+  kind: 'LM Studio',
+  loaded: false,
+});
+
+test('a slow load is not a failure, and is not started twice', () => {
+  const slow = slowStudio('made-up/slow');
+  return using(slow.routes, async ({ url }) => {
+    const load = (wait) =>
+      run([
         'load',
         '--model',
-        'made-up/endless',
+        'made-up/slow',
         '--wait',
-        '0.01',
+        wait,
         '--endpoint',
         url,
       ]);
-      assert.equal(code, 1);
-      assert.match(stderr, /not done after 0.01 minutes/);
-      assert.ok(Date.now() - started < 4000);
+    const first = await load('0.01');
+    assert.equal(first.code, 1);
+    assert.match(first.stderr, /still loading .* isn't a failure/);
+    assert.match(first.stderr, /sharing its memory: other:1/);
+    const list = await run(['list', '--endpoint', url]);
+    assert.doesNotMatch(list.stdout + list.stderr, /failed to load/);
+    const second = await load('0.01');
+    assert.match(second.stderr, /may still be running, so this waits for it/);
+    assert.equal(slow.loads.length, 1);
+    slow.come();
+    assert.equal((await load('0.01')).code, 0);
+    assert.equal(slow.loads.length, 1);
+  });
+});
+
+test('a model that turns up in the list counts, whatever the request says', () => {
+  const quiet = slowStudio('made-up/quiet');
+  const wrong = slowStudio('made-up/wrong', (response) => response.destroy());
+  return using([quiet.routes, wrong.routes], async (one, two) => {
+    setTimeout(quiet.come, 300);
+    setTimeout(wrong.come, 300);
+    const [first, second] = await Promise.all([
+      ready(loadTarget(one.url, 'made-up/quiet'), { minutes: 1, look: 50 }),
+      ready(loadTarget(two.url, 'made-up/wrong'), { minutes: 1, look: 50 }),
+    ]);
+    assert.equal(first, 'made-up/quiet:1');
+    assert.equal(second, 'made-up/wrong:1');
+  });
+});
+
+test('a load that failed is one the server refused, and stays refused', () =>
+  using(
+    fake.studio([fake.studioModel('made-up/huge')], {
+      '/api/v1/models/load': (_, response) => {
+        response.writeHead(500);
+        response.end('{"error":{"message":"not enough memory"}}');
+      },
+    }),
+    async ({ url }) => {
+      await assert.rejects(
+        ready(loadTarget(url, 'made-up/huge'), { look: 20, doubt: 100 }),
+        /didn't load .* not enough memory/,
+      );
       const after = await run(['load', '--endpoint', url]);
       assert.match(after.stderr, /didn't load there on/);
     },

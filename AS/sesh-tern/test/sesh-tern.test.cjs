@@ -298,6 +298,17 @@ test("Codex's later instructions are left out where a template refuses them", as
   );
 });
 
+test('read-only reaches Codex, and the model is told', (t) =>
+  using(server(), async ({ url }) => {
+    const { home, work, given, tern } = rooms(t);
+    place(home, OLD, everything(), { cwd: work });
+    await tern('--read-only', 'Look around', '--endpoint', url);
+    const { args } = given();
+    assert.ok(args.includes('sandbox_mode="read-only"'));
+    assert.ok(!args.includes('sandbox_mode="workspace-write"'));
+    assert.match(args.at(-1), /^Look around\n\nCommands can read files/);
+  }));
+
 test('a server that Codex cannot use is refused before Codex starts', (t) =>
   using({ ...server(), '/v1/responses': undefined }, async ({ url }) => {
     const { home, work, given, tern } = rooms(t);

@@ -98,7 +98,14 @@ you named or trusted gets 20 seconds, and then you're told that it's late.
 whatever the sizes. When none is loaded, nothing is picked. The message names one
 that would do, with the command that loads it. Loading takes memory from whatever
 else runs there and can fail, so it happens only when you name a model or say
-`--load`. It stops after 5 minutes, or after `--wait`.
+`--load`.
+
+Loading can take many minutes, and nine were seen for a 9B model. So slowness is
+never taken for failure. It watches the server's own list until the model is
+there, says every minute that it's still waiting, and stops waiting after 30
+minutes, or after `--wait`. LM Studio goes on loading by then, and the next run
+waits for that load and doesn't start a second one. Loading a model doesn't unload
+the others there, so it names those that share the memory.
 
 A model is ruled out when it only makes embeddings, when it can't call tools and
 the job needs them, when it's too big for this machine's memory, and when its

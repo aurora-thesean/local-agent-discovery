@@ -87,6 +87,20 @@ function describeNothing(choice, command) {
   ].join('\n');
 }
 
+function describeLoad({ model, url, minutes, others = [], underway }) {
+  const start = underway
+    ? `A load of ${model} at ${url} was started a short while ago and may still be running, so this waits for it.`
+    : `Loading ${model} at ${url}.`;
+  const beside = others.length
+    ? ` Still loaded there, and sharing its memory: ${others.join(', ')}.`
+    : '';
+  return `${start} That can take many minutes. This waits up to ${minutes}.${beside}`;
+}
+const describeWait = ({ model, minutes, trouble }) =>
+  trouble
+    ? `The server reported: ${trouble}. This watches for up to a minute whether ${model} loads anyway.`
+    : `Still loading ${model}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} so far.`;
+
 // Settings from each server's documentation.
 const OPENING_UP = `Most servers only answer their own machine until they're told otherwise. On the
 machine that runs it:
@@ -126,6 +140,8 @@ const describeTrust = (entry) => {
 };
 
 module.exports = {
+  describeLoad,
+  describeWait,
   OPENING_UP,
   describeNearby,
   describeTrust,

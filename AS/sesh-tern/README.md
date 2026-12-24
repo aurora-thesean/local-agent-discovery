@@ -24,7 +24,8 @@ sesh-tern 0199a213 "Write the tests"    # another session, by id or file
 sesh-tern --dry-run                     # say what would happen, start nothing
 sesh-tern --model my-model             # use this one, and load it if it isn't
 sesh-tern --load                       # allow it to load one by its own choice
-sesh-tern -- --sandbox read-only        # whatever comes after -- goes to Codex
+sesh-tern --read-only                   # Codex may read files and change none
+sesh-tern -- -c model_verbosity=low     # whatever comes after -- goes to Codex
 ```
 
 ## What it does that a plain fork doesn't
@@ -56,8 +57,8 @@ with OpenAI's service, and not well.
 To one model server: one on this machine, one on your network that you trusted
 with [model-hound](../model-hound/README.md), or the one you name. Its address
 is printed first. Without a terminal, Codex may write in the session's folder
-only, and not at all if the session itself was read-only. In a terminal your own
-Codex settings hold.
+only, and not at all with `--read-only` or if the session itself was read-only. In
+a terminal without that option your own Codex settings hold.
 
 Your session file is only read. Codex gets a copy, which is deleted when it
 ends. The fork stays among your Codex sessions, so you can resume it.
