@@ -2,7 +2,9 @@
 // none can be finished without its rules.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const { TASKS, makeTaskSession } = require('../benchmark/tasks.cjs');
+const { startWatcher } = require('../benchmark/harness.cjs');
 const { transcript } = require('../benchmark/make-sessions.cjs');
 const { gradeCode } = require('../benchmark/grade-code.cjs');
 
@@ -80,3 +82,51 @@ test(
     assert.equal(require('node:fs').existsSync('/tmp/tern-escaped'), false);
   },
 );
+
+test('the watcher reads times and counts from both kinds of stream', async () => {
+  const streams = {
+    '/v1/responses': [
+      { type: 'response.output_text.delta', delta: 'Hi' },
+      {
+        type: 'response.completed',
+        response: {
+          usage: {
+            input_tokens: 9,
+            input_tokens_details: { cached_tokens: 4 },
+            output_tokens: 2,
+          },
+        },
+      },
+    ],
+    '/v1/chat/completions': [
+      { choices: [{ delta: { role: 'assistant', content: null } }] },
+      { choices: [{ delta: { content: 'Hi' } }] },
+      { choices: [], usage: { prompt_tokens: 9, completion_tokens: 2 } },
+    ],
+  };
+  const server = http.createServer((request, response) =>
+    response.end(
+      streams[request.url]
+        .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+        .join(''),
+    ),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const watcher = await startWatcher(
+    `http://127.0.0.1:${server.address().port}`,
+  );
+  try {
+    for (const name of Object.keys(streams)) {
+      const url = `http://127.0.0.1:${watcher.port}${name}`;
+      await (await fetch(url, { method: 'POST', body: '{}' })).text();
+      const call = watcher.calls.at(-1);
+      assert.deepEqual([call.read, call.written], [9, 2], name);
+      assert.ok(call.first >= 0, name);
+    }
+    assert.equal(watcher.calls[0].kept, 4);
+  } finally {
+    watcher.stop();
+    server.closeAllConnections();
+    server.close();
+  }
+});

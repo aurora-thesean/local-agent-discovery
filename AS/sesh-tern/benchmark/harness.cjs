@@ -22,7 +22,7 @@ const { TASKS, makeTaskSession, rulesOf } = require('./tasks.cjs');
 const { gradeCode } = require('./grade-code.cjs');
 const { toCodex } = require('./make-sessions.cjs');
 const { RESULTS, addLine, load, readLines } = require('./run.cjs');
-const { createChat } = require('../lib/chat.cjs');
+const { createChat } = require('../../model-hound/lib/index.cjs');
 const { buildContext, rebuild } = require('../lib/context.cjs');
 
 // Tools and texts that a coding job doesn't need, so a small model reads less.
@@ -82,7 +82,7 @@ function startWatcher(server) {
             text += part;
             if (
               call.first === undefined &&
-              /_text\.delta|arguments\.delta/.test(text)
+              /_text\.delta|arguments\.delta|content":"/.test(text)
             )
               call.first = seconds();
             response.write(part);
@@ -95,11 +95,10 @@ function startWatcher(server) {
               .findLast(
                 (line) =>
                   line.startsWith('data: {') &&
-                  line.includes('response.completed'),
+                  /response\.completed|"usage":\{/.test(line),
               );
-            const usage = (
-              done ? JSON.parse(done.slice(6)).response : tryJson(text)
-            )?.usage;
+            const last = tryJson(done ? done.slice(6) : text);
+            const usage = last?.response?.usage || last?.usage;
             call.read = usage?.input_tokens ?? usage?.prompt_tokens;
             call.kept = (
               usage?.input_tokens_details || usage?.prompt_tokens_details
@@ -261,11 +260,10 @@ const WAYS = {
     const doc = await load(
       lines.map((line) => JSON.stringify(line)).join('\n') + '\n',
     );
-    const ask = createChat({
-      endpoint: `http://127.0.0.1:${port}/v1`,
-      model,
-      maxTokens: 3000,
-    });
+    const ask = createChat(
+      { url: `http://127.0.0.1:${port}`, model },
+      { maxTokens: 3000 },
+    );
     await rebuild(doc, { ask, model, budget });
     const { messages } = buildContext(doc, { budget, prompt: task.next });
     return {
@@ -523,3 +521,5 @@ if (require.main === module)
     console.error(error.message);
     process.exitCode = 1;
   });
+
+module.exports = { startWatcher };

@@ -15,6 +15,11 @@ Two things go wrong when you take one elsewhere:
 `sesh-tern` keeps the chain, says which summaries can't be read, and can have
 your own model write them again from the recorded messages.
 
+> **For a Codex session, try Codex's own fork first.** In a test where a 20B
+> local model had to finish the work, `codex fork` did as well as `sesh-tern` in
+> less than half the time. Neither was reliable, and three lines with the agreed
+> rules beat both. [The results](benchmark/RESULTS-NEXT-STEP.md) say what to set up.
+
 ## Try it
 
 You need Node.js 20 or newer. There is nothing else to install.
@@ -109,7 +114,8 @@ trust this and what gets lost.
 
 - The Codex reader follows Codex's published source and the Claude Code reader
   follows the format as ATIF documents it. The tests use made-up sessions.
-- The test above asks questions. It doesn't show that a model can do the work.
+- The test above asks questions. [Another one](benchmark/RESULTS-NEXT-STEP.md) has a
+  local model do the work, and there `sesh-tern` gained nothing over a fork.
 - `--budget` counts tokens by estimate, about 3.6 characters to one.
 - Copilot sessions aren't read yet.
 
