@@ -125,6 +125,14 @@ function startWatcher(server) {
   );
 }
 
+function tryRead(file) {
+  try {
+    return fs.readFileSync(file, 'utf8').trim();
+  } catch {
+    return undefined;
+  }
+}
+
 function tryJson(text) {
   try {
     return JSON.parse(text);
@@ -184,7 +192,7 @@ function rollout(session, folder, id) {
 }
 
 const roomFor = (way, { window, limit }) =>
-  way === 'roomy' ? Math.floor(window * 0.9) : limit;
+  ['roomy', 'list', 'notes'].includes(way) ? Math.floor(window * 0.9) : limit;
 
 const write = (file, lines) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -226,6 +234,11 @@ function runCodex(codex, args, { home, folder, minutes }) {
 const STYLE =
   'Use CommonJS (`module.exports = { ... }`) and no packages. Change no other file.';
 
+const EVERYTHING =
+  'everything that was agreed about how the work must be done. Include what the user asked for, what the user changed later (only the newest version counts), and what you settled yourself after seeing a result. Leave out what you only read.';
+const LIST_FIRST = `Before you start, go back through this session and list ${EVERYTHING} Then do the next step and keep to every line of your list.`;
+const ONLY_LIST = `Don't write or run anything yet. Go back through this session and list ${EVERYTHING} One line each, with exact names and values. Answer with the list and nothing else.`;
+
 const WAYS = {
   // Nothing inherited.
   none: ({ task }) => ({ prompt: task.next }),
@@ -244,6 +257,18 @@ const WAYS = {
     fork: lines.filter(
       (line) => line.type !== 'compacted' && line.payload.type !== 'reasoning',
     ),
+  }),
+  // Like roomy, but the model is told to list what was agreed before it starts.
+  list: (job) => ({
+    ...WAYS.plain(job),
+    prompt: `${LIST_FIRST}\n\n${job.task.next}`,
+  }),
+  // Two steps: a fork that only writes down what was agreed, then a new session
+  // that starts from that list and never sees the old one.
+  notes: ({ task, ...job }) => ({
+    ...WAYS.plain({ task, ...job }),
+    prompt: ONLY_LIST,
+    then: (list) => `${task.next}\n\nWhat we agreed:\n${list}`,
   }),
   // Like plain, but Codex may fill nearly the whole window, so this session
   // fits and nothing is compacted.
@@ -306,7 +331,7 @@ async function runAll(options) {
         const id = crypto.randomUUID();
         const lines = rollout(session, folder, id);
         const started = performance.now();
-        const { prompt, fork } = await WAYS[way]({
+        const { prompt, fork, then } = await WAYS[way]({
           task: asked,
           lines,
           folder,
@@ -324,17 +349,27 @@ async function runAll(options) {
             ),
             fork,
           );
-        const run = await runCodex(
+        const listed = path.join(home, 'list.txt');
+        let run = await runCodex(
           codex,
           [
             'exec',
             ...(fork ? ['fork', '-c', 'model_provider=local'] : []),
             '--skip-git-repo-check',
+            ...(then ? ['-o', listed] : []),
             ...(fork ? [id] : []),
             prompt,
           ],
           { home, folder, minutes },
         );
+        const list = then && tryRead(listed);
+        const firstCalls = watcher.calls.length;
+        if (list)
+          run = await runCodex(
+            codex,
+            ['exec', '--skip-git-repo-check', then(list)],
+            { home, folder, minutes },
+          );
         const seconds = Math.round((performance.now() - started) / 1000);
         const target = path.join(folder, task.file);
         const code = fs.existsSync(target)
@@ -357,9 +392,11 @@ async function runAll(options) {
           exit: run.code,
           late: run.late,
           result,
+          list,
           calls: watcher.calls.map((call, index) => ({
             ...call,
-            preparing: index < before || undefined,
+            preparing:
+              index < before || (then && index < firstCalls) || undefined,
           })),
           code,
           output: run.output.replaceAll(top, '').slice(-3000),

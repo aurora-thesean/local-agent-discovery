@@ -181,3 +181,23 @@ Expected on the first four jobs: **roomy** finishes 3 and **plain** 2, against 2
 for **tern**, which is known. If **roomy** or **plain** does as well as **tern**, in
 less time, then `rebuild` isn't worth keeping for Codex sessions that a harness
 can fork.
+
+## Can the agreed rules be carried over without anyone writing them out?
+
+Written on 2026-12-24, before either way below ran. The model finished four jobs
+of four when the three rules were written out, and two of four from the whole
+session. So two ways to have the rules written out by the model itself are added:
+
+- **list**: **roomy**, with a sentence in front of the job. It tells the model to
+  go back and list everything that was agreed, its own settled details included,
+  and then to do the job.
+- **notes**: two steps. A fork of the session only writes that list. Then a new
+  session gets the job and the list, and never sees the old session.
+
+Both run on all eight jobs, and **roomy** on the last four, so that there are
+eight of each. The server, the model and the settings stay as they are.
+
+Expected, out of 8: **roomy** 4, **list** 5, **notes** 5. The model misses small
+details when it isn't looking for them, and both ways tell it to look. A gain of
+three or more counts as help, one or two as nothing shown. **notes** should
+take a little longer than **roomy** and no more than half as long again.
