@@ -118,7 +118,9 @@ Usage:
                  past a minute on a loaded machine.
 
 Matches the folder exactly, or as a path prefix — pointing at a parent
-folder also finds sessions from every subfolder underneath it.
+folder also finds sessions from every subfolder underneath it. When there are
+none, it shows those of the nearest folder above, marked "above" in --json, but
+never the home folder's.
 
 Every result's "title" field is a real display name, not just its session
 id: Codex uses its agent_nickname (or thread title) from state_5.sqlite;
@@ -137,13 +139,46 @@ function normalize(p) {
   return s.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 }
 
-const target = normalize(path.resolve(targetArg));
+// Git Bash writes C:\\Users as /c/Users. Mostly it translates that before a
+// program sees it, but not when it's told not to, and Node would read it as
+// C:\\c\\Users.
+const fromGitBash = (p) => process.platform === 'win32'
+  ? p.replace(/^\/(?:cygdrive\/)?([a-z])(?=\/|$)/i, (_, drive) => `${drive}:`).replace(/^[a-z]:$/i, '$&/')
+  : p;
 
+const target = normalize(path.resolve(fromGitBash(targetArg)));
+
+const results = [];
+// Set by accept(): sessions from folders above the target, by folder.
+const above = new Map();
+const homeFolder = normalize(HOME);
+
+// The folder itself or one below it. A session from a folder above isn't from
+// this folder: one that was started in the home folder would match every
+// folder there is. It's only kept aside, for when nothing else turns up.
 function matches(cwd) {
   if (!cwd) return false;
   const n = normalize(cwd);
-  return n === target || n.startsWith(target + '/') || target.startsWith(n + '/');
+  return n === target || n.startsWith(target.replace(/\/$/, '') + '/');
 }
+
+function isAbove(cwd) {
+  if (!cwd) return false;
+  const n = normalize(cwd);
+  // Not the home folder, anything above that, or a drive.
+  if (homeFolder === n || homeFolder.startsWith(n + '/') || !n.includes('/')) return false;
+  return target.startsWith(n + '/');
+}
+
+// Takes a result if it's from the folder, or notes it if it's from above.
+function accept(result) {
+  if (matches(result.cwd)) results.push(result);
+  else if (isAbove(result.cwd)) {
+    const folder = normalize(result.cwd);
+    above.set(folder, [...(above.get(folder) || []), { ...result, above: true }]);
+  }
+}
+const wanted = (cwd) => matches(cwd) || isAbove(cwd);
 
 function fileMTime(p) {
   try { return fs.statSync(p).mtime; } catch { return null; }
@@ -155,7 +190,6 @@ function truncate(s, n) {
   return oneLine.length > n ? oneLine.slice(0, n - 1) + '…' : oneLine;
 }
 
-const results = [];
 
 // ---------- Claude Code ----------
 // Scans one Claude-Code-config-root's projects/ tree. `configDirLabel` is
@@ -201,8 +235,8 @@ function scanClaudeCodeRoot(configRoot, configDirLabel) {
         const slugM = buf.match(/"slug":"([^"]*)"/);
         if (slugM) title = slugM[1];
       } catch { continue; }
-      if (matches(cwd)) {
-        results.push({
+      if (wanted(cwd)) {
+        accept({
           tool: 'claude-code',
           sessionId: f.replace(/\.jsonl$/, ''),
           title: title ? truncate(title, 70) : null,
@@ -299,12 +333,38 @@ function enrichTitlesFromCatalog(idsNeedingTitles) {
   return map;
 }
 
+const THREADS_QUERY = 'SELECT id, cwd, title, agent_nickname, updated_at, archived FROM threads;';
+
+// Node 22.13 and later can read the database without the sqlite3 program,
+// which most Windows machines don't have. Without either, every rollout file
+// has to be opened, and that can take minutes.
+function queryWithNode(dbPath, query) {
+  const warn = process.emitWarning;
+  try {
+    // Node calls this part of itself experimental on every first use.
+    process.emitWarning = () => {};
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      return db.prepare(query).all();
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null; // an older Node, a locked file or another shape
+  } finally {
+    process.emitWarning = warn;
+  }
+}
+
 function scanCodexViaSqlite() {
   const dbPath = path.join(HOME, '.codex', 'state_5.sqlite');
   if (!fs.existsSync(dbPath)) return null;
-  const sqlite3Exe = resolveSqlite3();
-  if (!sqlite3Exe) return null; // sqlite3 not installed/not on PATH - fall back
-  let out;
+  const own = queryWithNode(dbPath, THREADS_QUERY);
+  const sqlite3Exe = own ? null : resolveSqlite3();
+  if (!own && !sqlite3Exe) return null; // sqlite3 not installed/not on PATH - fall back
+  let out = own && JSON.stringify(own);
+  if (!own)
   try {
     // NOTE (found + fixed 2026-10-08, real debugging on a real machine, not
     // assumed): passing the SQL string AND a custom `-separator '\x1f'` as
@@ -319,7 +379,7 @@ function scanCodexViaSqlite() {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       timeout: 15000,
-      input: 'SELECT id, cwd, title, agent_nickname, updated_at, archived FROM threads;',
+      input: THREADS_QUERY,
     });
   } catch (e) {
     return null; // DB locked, schema changed, etc. - fall back
@@ -333,7 +393,7 @@ function scanCodexViaSqlite() {
   const matchedRows = [];
   for (const row of rows) {
     if (!row.id || !row.cwd) continue;
-    if (!matches(row.cwd)) continue;
+    if (!wanted(row.cwd)) continue;
     matchedRows.push(row);
   }
   // Enrichment pass: ask codex-dev.db for a better display_title for every
@@ -343,7 +403,7 @@ function scanCodexViaSqlite() {
     const nickname = row.agent_nickname && String(row.agent_nickname).trim();
     const catalogTitle = catalogTitles.get(row.id);
     const displayTitle = catalogTitle || nickname || row.title || null;
-    results.push({
+    accept({
       tool: 'codex',
       sessionId: row.id,
       title: displayTitle ? truncate(displayTitle, 70) : null,
@@ -383,8 +443,8 @@ function scanCodexViaFileWalk() {
           const cwdM = text.match(/"cwd":"([^"]*)"/);
           if (cwdM) cwd = cwdM[1].replace(/\\\\/g, '\\');
         } catch { continue; }
-        if (matches(cwd)) {
-          results.push({
+        if (wanted(cwd)) {
+          accept({
             tool: 'codex',
             sessionId: sessionId || path.basename(full),
             title: null, // file-walk path doesn't have a cheap source for this - sqlite path does
@@ -448,13 +508,13 @@ function scanVSCodeCopilot() {
           if (folderPath.endsWith('.code-workspace')) folderPath = path.dirname(folderPath);
         }
       } catch { continue; }
-      if (!matches(folderPath)) continue;
+      if (!wanted(folderPath)) continue;
       const chatSessionsDir = path.join(hashDir, 'chatSessions');
       if (!fs.existsSync(chatSessionsDir)) continue;
       for (const f of fs.readdirSync(chatSessionsDir)) {
         if (!/\.jsonl?$/.test(f)) continue;
         const full = path.join(chatSessionsDir, f);
-        results.push({
+        accept({
           tool: `vscode-copilot (${variant})`,
           sessionId: f.replace(/\.jsonl?$/, ''),
           title: null,
@@ -471,12 +531,18 @@ if (!harnessFilter || harnessFilter === 'claude-code') scanClaudeCode();
 if (!harnessFilter || harnessFilter === 'codex') scanCodex();
 if (!harnessFilter || harnessFilter === 'vscode-copilot') scanVSCodeCopilot();
 
+// Nothing from here: the nearest folder above that has any.
+const nearest = [...above.keys()].sort((a, b) => b.length - a.length)[0];
+const fromAbove = !results.length && nearest !== undefined;
+if (fromAbove) results.push(...above.get(nearest));
+
 results.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
 
 if (jsonOut) {
   console.log(JSON.stringify(results, null, 2));
 } else {
   console.log(`🐕 sesh-hound sniffing: ${targetArg}${harnessFilter ? ` (harness: ${harnessFilter})` : ''}\n`);
+  if (fromAbove) console.log('  Nothing from this folder. The nearest folder above it with any:\n');
   if (results.length === 0) {
     console.log('  Nothing here — no scent trail from this folder.');
   }
