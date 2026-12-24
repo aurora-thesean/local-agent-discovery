@@ -107,3 +107,7 @@ whether compaction loses the rules or the model overlooks them, one more way was
 added: **roomy** is **plain** with Codex allowed to fill 90% of the window, so
 that this session fits and nothing is compacted. Expected: it keeps more rules
 than **plain**, and finishes about half its jobs.
+
+After the first job, **pointer** and **none** were left out of the rest to save
+time. **pointer** had taken 20 minutes and left no file. This was decided after
+seeing that one result, so its single run says little.
