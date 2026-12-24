@@ -174,4 +174,4 @@ async function prepare({ url, model, key, kind, context, loaded, nearby }) {
   return json.instance_id;
 }
 
-module.exports = { createChat, split };
+module.exports = { createChat, ready: prepare, split };

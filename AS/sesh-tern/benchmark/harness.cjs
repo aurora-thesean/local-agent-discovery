@@ -21,9 +21,22 @@ const { parseArgs } = require('node:util');
 const { TASKS, makeTaskSession, rulesOf } = require('./tasks.cjs');
 const { gradeCode } = require('./grade-code.cjs');
 const { toCodex } = require('./make-sessions.cjs');
-const { RESULTS, addLine, load, readLines } = require('./run.cjs');
-const { createChat } = require('../../model-hound/lib/index.cjs');
-const { buildContext, rebuild } = require('../lib/context.cjs');
+
+const RESULTS = path.join(__dirname, 'results');
+const TERN = path.join(__dirname, '../bin/sesh-tern.cjs');
+
+const readLines = (file) =>
+  fs.existsSync(file)
+    ? fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+    : [];
+const addLine = (file, row) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, `${JSON.stringify(row)}\n`);
+};
 
 // Tools and texts that a coding job doesn't need, so a small model reads less.
 const LEFT_OUT = ['multi_agent', 'goals', 'plugins', 'apps', 'view_image'];
@@ -268,7 +281,7 @@ const WAYS = {
   notes: ({ task, ...job }) => ({
     ...WAYS.plain({ task, ...job }),
     prompt: ONLY_LIST,
-    then: (list) => `${task.next}\n\nWhat we agreed:\n${list}`,
+    after: (list) => `${task.next}\n\nWhat we agreed:\n${list}`,
   }),
   // Like plain, but Codex may fill nearly the whole window, so this session
   // fits and nothing is compacted.
@@ -280,27 +293,17 @@ const WAYS = {
       prompt: `The session before this one is logged in previous-session.jsonl. Look up there what was agreed.\n\n${task.next}`,
     };
   },
-  // A new session that starts from what sesh-tern rebuilt.
-  tern: async ({ task, lines, port, model, budget }) => {
-    const doc = await load(
-      lines.map((line) => JSON.stringify(line)).join('\n') + '\n',
-    );
-    const ask = createChat(
-      { url: `http://127.0.0.1:${port}`, model },
-      { maxTokens: 3000 },
-    );
-    await rebuild(doc, { ask, model, budget });
-    const { messages } = buildContext(doc, { budget, prompt: task.next });
-    return {
-      prompt: messages
-        .map(({ role, content }) => `[${role}]\n${content}`)
-        .join('\n\n'),
-    };
-  },
+  // The sesh-tern command itself, given the log as Codex left it. It finds out
+  // the rest, so --window, --limit and --instructions don't count here.
+  command: ({ task, lines }) => ({
+    prompt: task.next,
+    fork: lines,
+    tern: true,
+  }),
 };
 
 async function runAll(options) {
-  const { codex, server, model, label, budget, window, minutes } = options;
+  const { codex, server, model, label, window, minutes } = options;
   const file = path.join(RESULTS, `harness-${label}.jsonl`);
   const done = new Set(readLines(file).map((row) => `${row.job}/${row.way}`));
   for (const task of TASKS) {
@@ -331,15 +334,11 @@ async function runAll(options) {
         const id = crypto.randomUUID();
         const lines = rollout(session, folder, id);
         const started = performance.now();
-        const { prompt, fork, then } = await WAYS[way]({
+        const { prompt, fork, after, tern } = await WAYS[way]({
           task: asked,
           lines,
           folder,
-          model,
-          budget,
-          port: watcher.port,
         });
-        const before = watcher.calls.length;
         if (fork)
           write(
             path.join(
@@ -350,24 +349,36 @@ async function runAll(options) {
             fork,
           );
         const listed = path.join(home, 'list.txt');
-        let run = await runCodex(
-          codex,
-          [
-            'exec',
-            ...(fork ? ['fork', '-c', 'model_provider=local'] : []),
-            '--skip-git-repo-check',
-            ...(then ? ['-o', listed] : []),
-            ...(fork ? [id] : []),
-            prompt,
-          ],
-          { home, folder, minutes },
-        );
-        const list = then && tryRead(listed);
+        let run = tern
+          ? await runCodex(
+              process.execPath,
+              [
+                TERN,
+                id,
+                prompt,
+                `--codex=${codex}`,
+                `--endpoint=http://127.0.0.1:${watcher.port}`,
+              ],
+              { home, folder, minutes },
+            )
+          : await runCodex(
+              codex,
+              [
+                'exec',
+                ...(fork ? ['fork', '-c', 'model_provider=local'] : []),
+                '--skip-git-repo-check',
+                ...(after ? ['-o', listed] : []),
+                ...(fork ? [id] : []),
+                prompt,
+              ],
+              { home, folder, minutes },
+            );
+        const list = after && tryRead(listed);
         const firstCalls = watcher.calls.length;
         if (list)
           run = await runCodex(
             codex,
-            ['exec', '--skip-git-repo-check', then(list)],
+            ['exec', '--skip-git-repo-check', after(list)],
             { home, folder, minutes },
           );
         const seconds = Math.round((performance.now() - started) / 1000);
@@ -387,7 +398,6 @@ async function runAll(options) {
           limit: roomFor(way, options),
           instructions:
             options.instructions && path.basename(options.instructions),
-          budget,
           seconds,
           exit: run.code,
           late: run.late,
@@ -395,8 +405,7 @@ async function runAll(options) {
           list,
           calls: watcher.calls.map((call, index) => ({
             ...call,
-            preparing:
-              index < before || (then && index < firstCalls) || undefined,
+            preparing: (list && index < firstCalls) || undefined,
           })),
           code,
           output: run.output.replaceAll(top, '').slice(-3000),
@@ -422,7 +431,8 @@ function printTable(labels, jobs) {
       if (!jobs || jobs.includes(row.job))
         latest.set(`${row.job}/${row.way}`, row);
   const all = [...latest.values()];
-  const ways = Object.keys(WAYS).filter((way) =>
+  // 'tern' is what sesh-tern did before it was cut down to one command.
+  const ways = [...Object.keys(WAYS), 'tern'].filter((way) =>
     all.some((row) => row.way === way),
   );
   const line = (name, cell) =>
@@ -477,7 +487,7 @@ function printTable(labels, jobs) {
     mean((row) => row.seconds),
   );
   line(
-    'of which rebuilding',
+    'of which writing the list, or rebuilding',
     mean((row) =>
       total(
         row.calls.filter((call) => call.preparing),
@@ -532,7 +542,6 @@ async function main() {
       label: { type: 'string', default: 'model' },
       ways: { type: 'string', default: Object.keys(WAYS).join(',') },
       jobs: { type: 'string' },
-      budget: { type: 'string', default: '3000' },
       window: { type: 'string', default: '16384' },
       limit: { type: 'string', default: '9000' },
       instructions: { type: 'string' },
@@ -546,7 +555,6 @@ async function main() {
     ...values,
     ways: values.ways.split(','),
     jobs: values.jobs?.split(','),
-    budget: Number(values.budget),
     window: Number(values.window),
     limit: Number(values.limit),
     minutes: Number(values.minutes),

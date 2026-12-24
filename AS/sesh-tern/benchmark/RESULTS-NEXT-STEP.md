@@ -53,7 +53,7 @@ Three settings mattered more than how the session was carried over.
 1. **Codex names a tool it doesn't give.** Its instructions tell every model to
    edit with `apply_patch`, but a model it doesn't know isn't given that tool.
    On the first job, with those instructions, no inherited route finished and
-   two of four left no file. [Short instructions](instructions.md) that name the
+   two of four left no file. [Short instructions](../lib/instructions.md) that name the
    real tools cut what the model reads at the start from 4,383 tokens to 818.
 2. **A temperature of 0 sent this model round in circles.** One thought ran to
    3,500 tokens before it was stopped. Its makers recommend 1.0.
@@ -92,7 +92,7 @@ isn't worth keeping for Codex sessions that a harness can fork.
 
 ```bash
 node benchmark/harness.cjs run --codex codex --server http://127.0.0.1:8080 \
-  --model gpt-oss-20b --label mine --instructions benchmark/instructions.md --limit 5000
+  --model gpt-oss-20b --label mine --instructions lib/instructions.md --limit 5000
 node benchmark/harness.cjs table --label mine
 # The table above
 node benchmark/harness.cjs table --jobs slugs,amounts,retries,rows \

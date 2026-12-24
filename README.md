@@ -37,9 +37,9 @@ Ollama, llama.cpp and vLLM without being told where they are, and picks a model
 that suits the job. With your say-so, it finds them on other computers on your
 network as well. [How it picks](AS/model-hound/README.md).
 
-`sesh-tern` brings the two together. It opens a Codex or Claude Code session, keeps
-its chain of compactions, and carries on with the work in an open model that
-you run yourself. [How it works, and what it loses](AS/sesh-tern/README.md).
+`sesh-tern` brings the two together. It takes your last Codex session from this
+folder and starts Codex's own fork of it on an open model that you run
+yourself. [What it does, and how well it works](AS/sesh-tern/README.md).
 
 The same install also provides `sesh-stork`. To remove all four, run
 `npm uninstall -g local-agent-discovery`.
@@ -56,7 +56,7 @@ belongs in
 |---|---|---|
 | [sesh-hound](AS/sesh-hound/README.md) | Finds the sessions started from a folder | Command above |
 | [model-hound](AS/model-hound/README.md) | Finds running model servers and picks a model for the job | Command above |
-| [sesh-tern](AS/sesh-tern/README.md) | Carries a session, with its compactions, to an open model that you run | Command above |
+| [sesh-tern](AS/sesh-tern/README.md) | Carries a Codex session on, on an open model that you run | Command above |
 | [sesh-stork](AS/sesh-stork/README.md) | Puts a session file where Claude Code looks for it, then checks that it starts | Command above |
 | [sesh-falcon](AS/sesh-falcon/README.md) | Launches a session with every setting stated | From a clone |
 | [sesh-bee](AS/sesh-bee/README.md) | Turns a Claude Code session into readable Markdown | From a clone |

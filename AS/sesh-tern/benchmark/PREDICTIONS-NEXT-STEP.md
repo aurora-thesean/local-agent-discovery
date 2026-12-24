@@ -121,7 +121,7 @@ give that tool, and the model called an empty `apply_patch` in the shell again
 and again. Twice it left no file and once it said it had written one. Those
 runs stay in `results/harness-gpt-oss-20b.jsonl`.
 
-So the whole test runs again with [instructions.md](instructions.md) in place
+So the whole test runs again with [instructions.md](../lib/instructions.md) in place
 of Codex's own. It's short, it names the tools that are really there, and it
 says nothing about inherited work. Everything else stays, except that Codex now
 compacts at 5,000 tokens, because the shorter instructions leave more room and

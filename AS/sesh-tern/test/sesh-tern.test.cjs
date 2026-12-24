@@ -1,394 +1,368 @@
-const { after, test } = require('node:test');
+// The whole command runs against a stand-in model server and a stand-in Codex
+// that writes down what it was given. The sessions are made up.
+const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
-const atif = require('../lib/atif.cjs');
-const { detect, readers } = require('../lib/read.cjs');
-const { buildContext, estimateTokens } = require('../lib/context.cjs');
-const { makeSession, toCodex } = require('../benchmark/make-sessions.cjs');
+const zlib = require('node:zlib');
+const fake = require('../../model-hound/test/fakes.cjs');
+const { findSession } = require('../lib/find.cjs');
+const { makeCopy, readSession } = require('../lib/copy.cjs');
 
-const BIN = path.join(__dirname, '../bin/sesh-tern.cjs');
-const OWN = atif.NAMESPACE;
+const TERN = path.join(__dirname, '../bin/sesh-tern.cjs');
+const OLD = '0199a213-81a0-7800-8aa0-bbab2a035a53';
+const NEW = '0199a214-81a0-7800-8aa0-bbab2a035a53';
 
-// Speeds that the tests measure stay out of the real notes.
-const notes = fs.mkdtempSync(path.join(os.tmpdir(), 'tern-notes-'));
-process.env.MODEL_HOUND_HOME = notes;
-after(() => fs.rmSync(notes, { recursive: true, force: true }));
+const said = (role, text) => ({
+  type: 'message',
+  role,
+  content: [{ type: role === 'user' ? 'input_text' : 'output_text', text }],
+});
+const line = (type, payload) => ({
+  timestamp: '2026-01-05T09:00:00.000Z',
+  type,
+  payload,
+});
+const record = (payload) => line('response_item', payload);
 
-function folder(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tern-test-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
+// One of everything that a log from OpenAI's own service can hold.
+const everything = () => [
+  record(said('developer', 'Old permissions')),
+  record(said('user', '<environment_context>old</environment_context>')),
+  line('turn_context', { sandbox_policy: { type: 'workspace-write' } }),
+  line('event_msg', { type: 'user_message', message: 'Tidy the shed' }),
+  record(said('user', 'Tidy the shed')),
+  record({ type: 'reasoning', summary: [], encrypted_content: 'sealed' }),
+  record({ ...said('assistant', 'Rakes go left.'), encrypted_content: 'x' }),
+  record({
+    type: 'custom_tool_call',
+    call_id: 'c1',
+    name: 'apply_patch',
+    status: 'completed',
+    input: '*** Begin Patch',
+  }),
+  record({ type: 'custom_tool_call_output', call_id: 'c1', output: 'Done' }),
+  record({
+    type: 'function_call',
+    call_id: 'c2',
+    namespace: 'mcp__shed__',
+    name: 'look',
+    arguments: '{}',
+  }),
+  record({
+    type: 'function_call_output',
+    call_id: 'c2',
+    output: [
+      { type: 'input_text', text: 'a rake' },
+      { type: 'input_image', image_url: 'data:made-up' },
+    ],
+  }),
+  record({ type: 'web_search_call', status: 'completed' }),
+  line('compacted', {
+    message: '',
+    replacement_history: [{ type: 'compaction', encrypted_content: 'sealed' }],
+  }),
+  line('event_msg', { type: 'token_count', info: {} }),
+  record(said('assistant', 'The shed is tidy.')),
+];
 
-function save(t, records) {
-  const file = path.join(folder(t), 'session.jsonl');
-  const text =
-    typeof records === 'string'
-      ? records
-      : records.map((record) => JSON.stringify(record)).join('\n');
-  fs.writeFileSync(file, text);
+function place(home, id, lines, { cwd, day = '05', ...meta } = {}) {
+  const folder = path.join(home, 'sessions/2026/01', day);
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, `rollout-2026-01-${day}T09-00-00-${id}.jsonl`);
+  const first = line('session_meta', { id, cwd, source: 'cli', ...meta });
+  fs.writeFileSync(
+    file,
+    [first, ...lines].map((one) => `${JSON.stringify(one)}\n`).join(''),
+  );
   return file;
 }
 
-async function toDoc(file) {
-  return atif.fromSession(await readers[await detect(file)](file));
-}
-
-function run(...args) {
-  return new Promise((resolve) => {
-    execFile(process.execPath, [BIN, ...args], (error, stdout, stderr) =>
-      resolve({ code: error?.code || 0, stdout, stderr }),
-    );
+function rooms(t) {
+  const top = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'sesh-tern-')),
+  );
+  t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+  const [home, work, logs] = ['codex', 'work', 'hound'].map((name) => {
+    fs.mkdirSync(path.join(top, name));
+    return path.join(top, name);
   });
-}
-
-const madeUp = (t, encrypted) =>
-  save(t, toCodex(makeSession(1), ['one', 'two', 'three'], { encrypted }));
-
-const item = (payload) => ({ type: 'response_item', payload });
-const says = (role, text) =>
-  item({ type: 'message', role, content: [{ type: 'input_text', text }] });
-
-// ---- Codex ----
-
-test('Codex compactions keep their place, range and summary', async (t) => {
-  const doc = await toDoc(madeUp(t, false));
-  const { steps } = doc.trajectories[0];
-  assert.deepEqual(
-    steps.map((step) => step.step_id),
-    steps.map((_, index) => index + 1),
+  const codex = path.join(top, 'codex.cjs');
+  fs.writeFileSync(
+    codex,
+    `const fs = require('node:fs'), path = require('node:path');
+     const args = process.argv.slice(2), id = args.at(-2);
+     const find = (at) => fs.readdirSync(at, { withFileTypes: true }).flatMap((one) =>
+       one.isDirectory() ? find(path.join(at, one.name)) : [path.join(at, one.name)]);
+     const file = find(process.env.CODEX_HOME).find((one) => one.includes(id));
+     fs.writeFileSync(${JSON.stringify(path.join(top, 'given.json'))}, JSON.stringify({
+       args, cwd: process.cwd(), file, text: fs.readFileSync(file, 'utf8') }));
+     process.exitCode = 7;`,
   );
-  const compactions = steps.filter((step) => step.compaction);
-  assert.deepEqual(
-    compactions.map((step) => step.compaction.summary),
-    ['one', 'two', 'three'],
-  );
-  // Each range starts at the compaction before it and ends just before itself.
-  assert.deepEqual(
-    compactions.map(({ compaction }) => compaction.step_id_start),
-    [1, compactions[0].step_id, compactions[1].step_id],
-  );
-  for (const { step_id, compaction } of compactions)
-    assert.equal(compaction.step_id_end, step_id - 1);
-});
-
-test('an encrypted summary is reported, never invented', async (t) => {
-  const doc = await toDoc(madeUp(t, true));
-  const { trajectory, steps } = doc.trajectories[0];
-  for (const { compaction } of steps.filter((step) => step.compaction)) {
-    assert.equal(compaction.summary, undefined);
-    assert.equal(compaction.extensions[OWN].summary_state, 'encrypted');
-    assert.ok(compaction.extensions[OWN].kept_step_ids.length > 0);
-  }
-  assert.deepEqual(trajectory.extensions[OWN].not_carried, {
-    'encrypted summaries': 3,
-  });
-});
-
-test('a Codex call and its result share one action, and reused ids stay apart', async (t) => {
-  const call = item({
-    type: 'function_call',
-    name: 'exec_command',
-    call_id: 'c1',
-    arguments: '{"cmd":"ls"}',
-  });
-  const result = (output) =>
-    item({ type: 'function_call_output', call_id: 'c1', output });
-  const doc = await toDoc(
-    save(t, [
-      { type: 'session_meta', payload: { id: 's' } },
-      call,
-      result('first'),
-      call,
-      result([{ type: 'input_text', text: 'second' }]),
-      item({ type: 'reasoning', summary: [], encrypted_content: 'x' }),
-      item({ type: 'something_new' }),
-    ]),
-  );
-  const { trajectory, steps } = doc.trajectories[0];
-  assert.deepEqual(
-    steps.flatMap((step) =>
-      step.actions.map((action) => [
-        action.action_id,
-        action.arguments.cmd,
-        action.output[0].text,
-      ]),
-    ),
-    [
-      ['c1', 'ls', 'first'],
-      ['c1#2', 'ls', 'second'],
-    ],
-  );
-  assert.deepEqual(trajectory.extensions[OWN].not_carried, {
-    'encrypted reasoning items': 1,
-    'other records (something_new)': 1,
-  });
-});
-
-test('turns that Codex rolled back are left out and counted', async (t) => {
-  const doc = await toDoc(
-    save(t, [
-      { type: 'session_meta', payload: { id: 's' } },
-      says('user', 'keep this'),
-      says('assistant', 'done'),
-      says('user', 'drop this'),
-      says('assistant', 'dropped too'),
-      {
-        type: 'event_msg',
-        payload: { type: 'thread_rolled_back', num_turns: 1 },
-      },
-      says('user', 'and go on'),
-    ]),
-  );
-  const { trajectory, steps } = doc.trajectories[0];
-  assert.deepEqual(
-    steps.map((step) => step.content[0].text),
-    ['keep this', 'done', 'and go on'],
-  );
-  assert.equal(trajectory.extensions[OWN].not_carried['rolled-back turns'], 1);
-});
-
-test('context that Codex adds is told apart from what the user wrote', async (t) => {
-  const doc = await toDoc(
-    save(t, [
-      { type: 'session_meta', payload: { id: 's' } },
-      says('user', '<environment_context>\n<cwd>/w</cwd>'),
-      says('user', '# AGENTS.md instructions for /w'),
-      says('user', '<div>why is this red?</div>'),
-    ]),
-  );
-  assert.deepEqual(
-    doc.trajectories[0].steps.map((step) => step.source),
-    ['system', 'system', 'user'],
-  );
-});
-
-// ---- Claude Code ----
-
-const claude = (type, uuid, parentUuid, content, extra = {}) => ({
-  type,
-  uuid,
-  parentUuid,
-  sessionId: 'cc',
-  message: { role: type, content, ...extra.message },
-  ...extra.record,
-});
-
-test('a Claude Code boundary and its summary become one compaction', async (t) => {
-  const doc = await toDoc(
-    save(t, [
-      claude('user', 'u1', null, 'start'),
-      claude('assistant', 'a1', 'u1', [{ type: 'text', text: 'working' }]),
-      {
-        type: 'system',
-        subtype: 'compact_boundary',
-        uuid: 'b1',
-        parentUuid: null,
-        logicalParentUuid: 'a1',
-        content: 'Conversation compacted',
-        compactMetadata: { trigger: 'manual', preTokens: 900 },
-      },
-      claude('user', 'u2', 'b1', 'what happened so far', {
-        record: { isCompactSummary: true },
-      }),
-      claude('user', 'u3', 'u2', 'go on'),
-    ]),
-  );
-  const { steps } = doc.trajectories[0];
-  assert.equal(steps.length, 4);
-  const { compaction } = steps[2];
-  assert.equal(compaction.summary, 'what happened so far');
-  assert.equal(compaction.trigger, 'manual');
-  assert.equal(compaction.tokens_before, 900);
-  assert.equal(steps[3].content[0].text, 'go on');
-});
-
-test('Claude Code: parallel calls stay, abandoned branches go', async (t) => {
-  const use = (id) => ({ type: 'tool_use', id, name: 'Bash', input: {} });
-  const result = (id) => [
-    { type: 'tool_result', tool_use_id: id, content: `out ${id}` },
-  ];
-  const slice = { message: { id: 'm1' } };
-  const doc = await toDoc(
-    save(t, [
-      claude('user', 'u1', null, 'start'),
-      claude('assistant', 'a1', 'u1', [use('t1')], slice),
-      claude('assistant', 'a2', 'a1', [use('t2')], slice),
-      claude('user', 'r1', 'a1', result('t1')),
-      claude('user', 'r2', 'a2', result('t2')),
-      claude('user', 'x1', 'r2', 'a question taken back'),
-      // Claude Code puts records like this one between two messages.
-      { type: 'attachment', uuid: 'f1', parentUuid: 'r2', sessionId: 'cc' },
-      claude('user', 'u2', 'f1', 'the question that stayed'),
-    ]),
-  );
-  const { trajectory, steps } = doc.trajectories[0];
-  assert.equal(steps.length, 3);
-  assert.deepEqual(
-    steps[1].actions.map((action) => action.output[0].text),
-    ['out t1', 'out t2'],
-  );
-  assert.equal(steps[2].content[0].text, 'the question that stayed');
-  assert.deepEqual(trajectory.extensions[OWN].not_carried, {
-    'messages on abandoned branches': 1,
-  });
-});
-
-test('a session repaired by sesh-nautilus keeps its boundaries', async (t) => {
-  const {
-    ClaudeBoundaryInserter,
-  } = require('../../sesh-nautilus/lib/boundary-reconstruction.cjs');
-  const at = (second) => ({ timestamp: `2026-01-01T00:00:0${second}Z` });
-  const flat = save(t, [
-    claude('user', 'u1', null, 'start', { record: at(1) }),
-    claude('user', 'u2', 'u1', 'go on', { record: at(3) }),
-  ]);
-  const repaired = `${flat}.repaired`;
-  await new ClaudeBoundaryInserter().insertBoundaries(
-    flat,
-    [
-      {
-        ...at(2),
-        opaqueCount: 1,
-        readableMessages: [
-          { role: 'user', text: 'start' },
-          { role: 'developer', text: 'house style\n\nshort lines' },
-        ],
-      },
-    ],
-    repaired,
-  );
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  const { trajectory, steps } = (await toDoc(repaired)).trajectories[0];
-  assert.equal(steps.length, 3);
-  const own = steps[1].compaction.extensions[OWN];
-  assert.equal(own.summary_state, 'encrypted');
-  assert.deepEqual(own.kept_step_ids, [1]);
-  assert.deepEqual(own.kept_text, [
-    { role: 'developer', text: 'house style\n\nshort lines' },
-  ]);
-  assert.deepEqual(trajectory.extensions[OWN].not_carried, {
-    'encrypted summaries': 1,
-  });
-});
-
-// ---- Context ----
-
-test('context stays within budget and says what it left out', async (t) => {
-  const doc = await toDoc(madeUp(t, true));
-  for (const budget of [600, 1500, 4000])
-    for (const lineage of [true, false]) {
-      const { messages, report } = buildContext(doc, {
-        budget,
-        prompt: 'go',
-        lineage,
+  const given = () =>
+    JSON.parse(fs.readFileSync(path.join(top, 'given.json'), 'utf8'));
+  const tern = (...args) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, [TERN, '--codex', codex, ...args], {
+        cwd: work,
+        env: {
+          ...process.env,
+          CODEX_HOME: home,
+          XDG_STATE_HOME: logs,
+          LOCALAPPDATA: logs,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
-      const size = messages.reduce(
-        (sum, message) => sum + estimateTokens(message.content),
-        0,
-      );
-      assert.ok(size <= budget, `${size} is over ${budget}`);
-      assert.ok(report.steps_included <= report.steps_total);
-      assert.equal(messages.at(-1).content.endsWith('go'), true);
-      const roles = messages.map((message) => message.role);
-      const talk = roles.filter((role) => role !== 'system');
-      assert.equal(talk[0], 'user');
-      assert.ok(talk.every((role, index) => role !== talk[index - 1]));
-    }
-});
-
-test('context opens with the newest readable summary', async (t) => {
-  const doc = await toDoc(madeUp(t, false));
-  const { messages, report } = buildContext(doc, {
-    budget: 3000,
-    prompt: 'go',
-  });
-  assert.match(messages[0].content, /written by that agent:\nthree/);
-  assert.doesNotMatch(messages[0].content, /not readable/);
-  assert.equal(report.summary, 'readable');
-});
-
-// ---- The command, against a stand-in server ----
-
-test('rebuild, continue and continue again, keeping the chain', async (t) => {
-  const asked = [];
-  const server = http.createServer((request, response) => {
-    let body = '';
-    request.on('data', (chunk) => (body += chunk));
-    request.on('end', () => {
-      if (request.method === 'GET')
-        return response.end(
-          JSON.stringify({
-            object: 'list',
-            data: [
-              { id: 'open-model', owned_by: 'vllm', max_model_len: 8192 },
-              { id: 'bge-embed', owned_by: 'vllm', max_model_len: 512 },
-            ],
-          }),
-        );
-      asked.push({ url: request.url, ...JSON.parse(body) });
-      const content = `<think>hm</think>\n\nreply ${asked.length}`;
-      response.end(
-        `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\ndata: [DONE]\n\n`,
-      );
+      let output = '';
+      for (const stream of [child.stdout, child.stderr])
+        stream.on('data', (part) => (output += part));
+      child.on('close', (code) => resolve({ code, output }));
     });
+  return { home, work, given, tern };
+}
+
+// Counts tokens by length. A server that drops the agent's words next to a
+// tool call counts them only when nothing is called after them.
+const server = ({ drops = false, context = 32768 } = {}) => ({
+  ...fake.llamaCpp(
+    'made-up-8b',
+    { n_ctx: context, n_ctx_train: context, n_params: 8e9 },
+    { supports_tools: true },
+  ),
+  '/v1/responses': ({ input }) => ({
+    usage: {
+      input_tokens: input.reduce(
+        (sum, item, at) =>
+          drops &&
+          item.role === 'assistant' &&
+          input[at + 1]?.type === 'function_call'
+            ? sum
+            : sum + JSON.stringify(item).length,
+        0,
+      ),
+    },
+  }),
+});
+
+const using = async (routes, job) => {
+  const made = await fake.serve(routes);
+  try {
+    return await job(made);
+  } finally {
+    await made.stop();
+  }
+};
+
+test('with no options it forks the newest session from this folder', (t) =>
+  using(server(), async ({ url, asked }) => {
+    const { home, work, given, tern } = rooms(t);
+    place(home, OLD, everything(), { cwd: work });
+    const file = place(home, NEW, everything(), { cwd: work, day: '06' });
+    place(home, crypto.randomUUID(), [], { cwd: os.tmpdir(), day: '07' });
+    place(home, crypto.randomUUID(), [], {
+      cwd: work,
+      day: '08',
+      source: { subagent: 'review' },
+    });
+    const before = fs.readFileSync(file, 'utf8');
+    const { code, output } = await tern('--endpoint', url);
+    assert.match(output, new RegExp(`Session ${NEW}`));
+    assert.equal(code, 7, output);
+
+    const { args, cwd, file: copy, text } = given();
+    assert.deepEqual(args.slice(0, 2), ['exec', 'fork']);
+    assert.equal(cwd, work);
+    for (const setting of [
+      'model="made-up-8b"',
+      `model_providers.sesh-tern.base_url="${url}/v1"`,
+      'model_context_window=32768',
+      'sandbox_mode="workspace-write"',
+    ])
+      assert.ok(args.includes(setting), setting);
+    assert.match(args.at(-1), /next step/);
+    assert.equal(JSON.parse(text.split('\n')[0]).payload.id, args.at(-2));
+
+    // The original is as it was, the copy is gone, and the server saw nothing
+    // of the session before Codex started.
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    assert.equal(fs.existsSync(copy), false);
+    assert.doesNotMatch(JSON.stringify(asked), /shed|[Rr]ake/);
+  }));
+
+test('a session, a next step and options for Codex can be named', (t) =>
+  using(server(), async ({ url }) => {
+    const { home, work, given, tern } = rooms(t);
+    place(home, OLD, everything(), { cwd: work });
+    place(home, NEW, everything(), { cwd: work, day: '06' });
+    const { output } = await tern(
+      '0199a213',
+      'Paint the shed',
+      `--endpoint=${url}`,
+      '--',
+      '-c',
+      'approval_policy="never"',
+    );
+    assert.match(output, new RegExp(`Session ${OLD}`));
+    const { args } = given();
+    assert.equal(args.at(-1), 'Paint the shed');
+    assert.ok(args.includes('approval_policy="never"'));
+  }));
+
+test('a dry run starts nothing and sends nothing', (t) =>
+  using(server(), async ({ url, asked }) => {
+    const { home, work, given, tern } = rooms(t);
+    place(home, OLD, everything(), { cwd: work });
+    const { code, output } = await tern('--dry-run', '--endpoint', url);
+    assert.equal(code, 0, output);
+    assert.match(output, /exec fork/);
+    assert.throws(given);
+    assert.equal(
+      asked.some(({ body }) => body),
+      false,
+    );
+  }));
+
+test('words that a server drops go into the tool results', (t) =>
+  using(server({ drops: true }), async ({ url }) => {
+    const { home, work, given, tern } = rooms(t);
+    place(home, OLD, everything(), { cwd: work });
+    const { output } = await tern('--endpoint', url);
+    assert.match(output, /drops what an agent says/);
+    const items = given()
+      .text.trim()
+      .split('\n')
+      .map((one) => JSON.parse(one).payload);
+    assert.match(
+      items.find((item) => item.call_id === 'c1' && item.output).output,
+      /Rakes go left.*\nDone/,
+    );
+    assert.equal(
+      items.filter((item) => /Rakes/.test(JSON.stringify(item))).length,
+      1,
+    );
+    assert.ok(items.some((item) => /is tidy/.test(JSON.stringify(item))));
+  }));
+
+test('a server that Codex cannot use is refused before Codex starts', (t) =>
+  using({ ...server(), '/v1/responses': undefined }, async ({ url }) => {
+    const { home, work, given, tern } = rooms(t);
+    place(home, OLD, everything(), { cwd: work });
+    const { code, output } = await tern('--endpoint', url);
+    assert.equal(code, 1);
+    assert.match(output, /no \/v1\/responses/);
+    assert.throws(given);
+  }));
+
+test('the copy holds only what any model can read', (t) => {
+  const { home, work } = rooms(t);
+  const session = readSession(place(home, OLD, everything(), { cwd: work }));
+  const { lines, fits } = makeCopy(session, {
+    id: NEW,
+    room: 1e6,
+    wordsReach: true,
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => server.close());
-  const dir = folder(t);
-  const source = madeUp(t, true);
-  const before = fs.readFileSync(source);
-  const via = ['--endpoint', `http://127.0.0.1:${server.address().port}/v1`];
-  const out = (name) => path.join(dir, name);
-
-  const rebuilt = await run('rebuild', source, '-o', out('1'), ...via);
-  assert.equal(rebuilt.code, 0, rebuilt.stderr);
-  // It chose the model itself, and said so.
-  assert.match(rebuilt.stderr, /Picked open-model on vLLM/);
-  assert.equal(asked[0].model, 'open-model');
-  assert.equal(asked.length, 3);
-  assert.equal(asked[0].url, '/v1/chat/completions');
-  assert.match(asked[1].messages[0].content, /Summary so far:\nreply 1/);
-
-  const first = await run('continue', out('1'), '-o', out('2'), ...via);
-  assert.equal(first.stdout.trim(), 'reply 4');
-  assert.match(
-    asked[3].messages[0].content,
-    /written afterwards by open-model:\nreply 3/,
+  assert.equal(fits, true);
+  assert.doesNotMatch(
+    JSON.stringify(lines),
+    /sealed|encrypted|Old permissions|environment_context|made-up|token_count/,
   );
-
-  const second = await run('continue', out('2'), '-o', out('3'), ...via);
-  assert.equal(second.code, 0, second.stderr);
-  // The second reply can see the first one.
-  assert.match(JSON.stringify(asked[4].messages), /reply 4/);
-  const doc = atif.parse(fs.readFileSync(out('3'), 'utf8'));
+  const items = lines
+    .filter(({ type }) => type === 'response_item')
+    .map(({ payload }) => payload);
   assert.deepEqual(
-    doc.trajectories.map((entry) => [
-      entry.id,
-      entry.trajectory.parent_trajectory_id,
-    ]),
+    items.map((item) => item.role || item.type),
     [
-      ['made-up-001', undefined],
-      ['made-up-001#open-1', 'made-up-001'],
-      ['made-up-001#open-2', 'made-up-001#open-1'],
+      'user',
+      'assistant',
+      'function_call',
+      'function_call_output',
+      'function_call',
+      'function_call_output',
+      'assistant',
     ],
   );
-  assert.deepEqual(fs.readFileSync(source), before);
+  assert.deepEqual(JSON.parse(items[2].arguments), {
+    input: '*** Begin Patch',
+  });
+  assert.equal(items[4].name, 'mcp__shed__look');
+  assert.equal(items[5].output[1].text, '(A picture was here.)');
+  assert.deepEqual(session.dropped, {
+    'sealed or private thoughts': 1,
+    'web search call records': 1,
+  });
 });
 
-test('the command never replaces a file and explains what it needs', async (t) => {
-  const source = madeUp(t, true);
-  const taken = path.join(folder(t), 'taken');
-  fs.writeFileSync(taken, 'mine');
-  const clash = await run('export', source, '--out', taken);
-  assert.equal(clash.code, 1);
-  assert.match(clash.stderr, /already exists/);
-  assert.equal(fs.readFileSync(taken, 'utf8'), 'mine');
-  assert.match((await run('export', source)).stderr, /needs --out/);
-  const other = save(t, [{ hello: 'world' }]);
-  assert.match((await run('show', other)).stderr, /isn't a Codex/);
+test('a session that is too long starts at its last readable summary', (t) => {
+  const { home, work } = rooms(t);
+  const long = [
+    record(said('user', 'First part')),
+    line('compacted', {
+      message: 'Summary one',
+      replacement_history: [said('user', 'First part'), said('user', 'Sum')],
+    }),
+    record(said('user', 'Second part')),
+    line('compacted', {
+      message: '',
+      replacement_history: [{ type: 'compaction', encrypted_content: 'no' }],
+    }),
+    record(said('user', 'Third part')),
+  ];
+  const session = readSession(place(home, OLD, long, { cwd: work }));
+  const small = { id: NEW, room: 1, wordsReach: true };
+  const { fits, lines } = makeCopy(session, small);
+  assert.equal(fits, false);
+  assert.deepEqual(
+    lines.map(({ type }) => type),
+    ['session_meta', 'compacted', 'response_item', 'response_item'],
+  );
+  // With room for all of it, no summary is needed.
+  const whole = makeCopy(session, { ...small, room: 1e6 }).lines;
+  assert.equal(whole.length, 4);
+  assert.doesNotMatch(JSON.stringify(whole), /Sum/);
+});
+
+test('a fork that is stored as a pointer to another log is read whole', (t) => {
+  const { home, work } = rooms(t);
+  const parent = place(
+    home,
+    OLD,
+    ['One', 'Two', 'Three'].map((text) => record(said('user', text))),
+    { cwd: work },
+  );
+  const bytes = fs.readFileSync(parent, 'utf8');
+  const end = bytes.split('\n').slice(0, 3).join('\n').length + 1;
+  const fork = place(home, NEW, [record(said('user', 'Four'))], {
+    cwd: work,
+    day: '06',
+    history_base: { thread_id: OLD, end_byte_offset: end },
+  });
+  const text = JSON.stringify(readSession(fork, home).whole);
+  assert.match(text, /One.*Two.*Four/);
+  assert.doesNotMatch(text, /Three/);
+});
+
+test(
+  'packed logs are read too',
+  { skip: !zlib.zstdCompressSync && 'this Node has no zstd' },
+  (t) => {
+    const { home, work } = rooms(t);
+    const file = place(home, OLD, everything(), { cwd: work });
+    fs.writeFileSync(
+      `${file}.zst`,
+      zlib.zstdCompressSync(fs.readFileSync(file)),
+    );
+    fs.rmSync(file);
+    const found = findSession(undefined, work, home);
+    assert.equal(found, `${file}.zst`);
+    assert.equal(readSession(found, home).meta.id, OLD);
+  },
+);
+
+test('a session that is not from Codex is refused', (t) => {
+  const { home } = rooms(t);
+  const file = path.join(home, 'other.jsonl');
+  fs.writeFileSync(file, '{"type":"user","message":{"content":"Hi"}}\n');
+  assert.throws(() => readSession(file, home), /isn't a Codex session/);
 });

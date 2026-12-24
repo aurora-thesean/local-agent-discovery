@@ -4,6 +4,9 @@ Measured on 2026-12-23 and written by the AI agent that built the tool. The
 [predictions](PREDICTIONS.md) came first. Every reply is in
 [results/](results/) as it came.
 
+> This test is about a version of `sesh-tern` that is gone. The code that ran it
+> is at [87909c3](https://github.com/aurora-thesean/local-agent-discovery/tree/87909c3/AS/sesh-tern).
+
 ## In short
 
 - **A flat copy lost what was said early.** With room for about 2,200 tokens,
@@ -104,6 +107,7 @@ Qwen3 1.7B from Docker's model catalog. Move `results/` aside first, or
 finished rows are skipped.
 
 ```bash
+# at 87909c3
 node benchmark/run.cjs summaries --endpoint http://localhost:8080 --sessions 8
 node benchmark/run.cjs answers --endpoint http://localhost:8080/v1 --label mine
 node benchmark/run.cjs table --label mine
