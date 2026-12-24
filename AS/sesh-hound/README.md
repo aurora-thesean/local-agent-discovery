@@ -22,6 +22,8 @@ sesh-hound . --config-dir /path/to/other/claude/config  # also scan a CLAUDE_CON
 ```
 
 Pointing at a parent folder also finds sessions from every subfolder underneath it.
+When a folder has none, those of the nearest folder above are shown and marked
+`above`. The home folder's never are, because they would turn up for every folder.
 
 ### `--harness` — skip the other two scanners entirely
 
@@ -44,7 +46,7 @@ to decode a bare UUID; now the first result screen just says "Archimedes" or
 Codex sessions are looked up via `~/.codex/state_5.sqlite` — the same
 `threads` table the Codex app-server daemon itself maintains (id, cwd,
 title, agent_nickname, updated_at, archived) — queried once via the real
-`sqlite3` CLI instead of recursively walking every rollout `.jsonl` file
+`sqlite3` CLI, or by Node itself from version 22.13 on, instead of recursively walking every rollout `.jsonl` file
 and reading its first 4KB off disk. This is the difference between a
 sub-second lookup and a minute-plus full-tree scan. If `sqlite3` isn't on
 PATH, or the DB is missing/locked/an unexpected shape, sesh-hound falls
