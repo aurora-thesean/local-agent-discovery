@@ -152,3 +152,32 @@ of the dice.
 After two jobs, **pointer** and **none** were left out again, to give the four
 others more jobs in the time there is. **pointer** had finished neither job, in 3
 and 31 minutes.
+
+## The model never saw what the agent had settled
+
+Written on 2026-12-24, after four jobs. **roomy** and **plain** missed what the
+agent had settled in all four, though **roomy** sends the whole session. The
+cause isn't the model or Codex. llama-server joins what an agent says and the
+command it runs next into one message. The chat template inside gpt-oss drops
+the words of such a message once the agent has given any later answer. In all
+eight sessions that was the sentence that settles the rule. `heard.cjs` shows
+it on a running server. **tern** and **pointer** read the log as text, so they
+weren't affected, and **rules** and **none** have no such sentence. That made the
+comparison unfair to Codex's own two routes.
+
+The server now runs with [gpt-oss-keeps-words.jinja](gpt-oss-keeps-words.jinja),
+the same template with those words kept. They go to the `commentary` channel,
+where the
+[format's own description](https://github.com/openai/harmony/blob/main/docs/format.md)
+puts what a model says before a call.
+
+**roomy** and **plain** run again on the first four jobs, and any further job
+runs all four ways on this server. The answers go to
+`results/harness-gpt-oss-20b-heard.jsonl`. The earlier answers of **rules** and
+**tern** on the first four jobs stay as they are. A half-done **rules** run of the
+fifth job was stopped and left no answer.
+
+Expected on the first four jobs: **roomy** finishes 3 and **plain** 2, against 2
+for **tern**, which is known. If **roomy** or **plain** does as well as **tern**, in
+less time, then `rebuild` isn't worth keeping for Codex sessions that a harness
+can fork.
