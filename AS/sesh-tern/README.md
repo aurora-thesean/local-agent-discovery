@@ -64,11 +64,12 @@ ends. The fork stays among your Codex sessions, so you can resume it.
 
 ## Does it work?
 
-Not reliably. In a test on small coding jobs, a 20B model finished two jobs of
-four from a fork like this one. It finished all four when the agreed rules were
-written out for it. [The results](benchmark/RESULTS-NEXT-STEP.md) say how far to
-trust that. Having the model write the rules out by itself first didn't help, so
-put the ones that matter into the next step yourself.
+Not reliably. In a test on small coding jobs, Qwen 3.5 9B finished four jobs of
+eight this way, and seven of eight when the agreed rules were written out for it.
+What gets lost is mostly what the agent settled by itself.
+[The results](benchmark/RESULTS-NEXT-STEP.md) say how far to trust that. Having
+the model write the rules out by itself first didn't help, so put the ones that
+matter into the next step yourself.
 
 ## Limits
 
