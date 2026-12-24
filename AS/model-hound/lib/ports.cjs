@@ -1,6 +1,6 @@
 // Which ports on this machine to ask.
-const { execFile } = require('node:child_process');
 const fs = require('node:fs');
+const { run } = require('./run.cjs');
 
 // Defaults from each server's own documentation or source.
 const KNOWN = {
@@ -9,13 +9,6 @@ const KNOWN = {
   8000: 'vLLM',
   8080: 'llama.cpp',
 };
-
-const run = (program, args) =>
-  new Promise((resolve) =>
-    execFile(program, args, { timeout: 5000, windowsHide: true }, (_, output) =>
-      resolve(output || ''),
-    ),
-  );
 
 // Linux: each line of /proc/net/tcp holds a local address in hex and a state,
 // where 0A means listening.

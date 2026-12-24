@@ -157,7 +157,7 @@ async function trustOne(address, { once, always, time }) {
   await answers(host, Number(port), 3000);
   const server = await identify(`http://${host}:${port}`, { timeout: 5000 });
   if (!server) throw new Error(`No model server answered at ${host}:${port}`);
-  const mac = (await neighbours()).get(host) || null;
+  const mac = (await neighbours(host)).get(host) || null;
   report(
     trust(
       { ...server, host, port: Number(port), mac },

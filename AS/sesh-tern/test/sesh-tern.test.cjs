@@ -245,6 +245,32 @@ test('words that a server drops go into the tool results', (t) =>
     assert.ok(items.some((item) => /is tidy/.test(JSON.stringify(item))));
   }));
 
+test('a model is loaded only when somebody says so', (t) => {
+  const { '/v1/responses': respond } = server();
+  return using(
+    fake.studio([fake.studioModel('made-up/nine')], {
+      '/v1/responses': respond,
+      '/api/v1/models/load': () => ({
+        status: 'loaded',
+        instance_id: 'nine:1',
+      }),
+    }),
+    async ({ url, asked }) => {
+      const { home, work, given, tern } = rooms(t);
+      place(home, OLD, everything(), { cwd: work });
+      const posts = () => asked.filter(({ body }) => body).length;
+      const refused = await tern('--endpoint', url);
+      assert.equal(refused.code, 1);
+      assert.match(refused.output, /sesh-tern --model "made-up\/nine"/);
+      assert.equal(posts(), 0);
+      assert.throws(given);
+      const { output } = await tern('--load', '--endpoint', url);
+      assert.match(output, /Loading made-up\/nine/);
+      assert.ok(given().args.includes('model="nine:1"'), output);
+    },
+  );
+});
+
 test('a server that Codex cannot use is refused before Codex starts', (t) =>
   using({ ...server(), '/v1/responses': undefined }, async ({ url }) => {
     const { home, work, given, tern } = rooms(t);

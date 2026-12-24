@@ -9,19 +9,21 @@ sesh-tern
 ```
 
 That's all of it. `sesh-tern` takes the newest Codex session from this folder,
-finds a model server that's running, picks a model that calls tools and has room
-for the session, and starts [Codex's own fork](https://developers.openai.com/codex)
+finds a model that's loaded, calls tools and has room for the session, and
+starts [Codex's own fork](https://developers.openai.com/codex)
 of the session on it. In a terminal you get Codex as you know it. A script or
 another agent gets `codex exec`.
 
-You need Node.js 20 or newer, Codex, and a model in LM Studio, Ollama, llama.cpp
-or vLLM.
+You need Node.js 20 or newer, Codex, and a model loaded in LM Studio, Ollama,
+llama.cpp or vLLM. When none is loaded, it names one that would do and stops.
+It never loads a model that you didn't ask for.
 
 ```bash
 sesh-tern "Write the tests next"        # say what the next step is
 sesh-tern 0199a213 "Write the tests"    # another session, by id or file
 sesh-tern --dry-run                     # say what would happen, start nothing
-sesh-tern --model my-model --endpoint http://localhost:1234
+sesh-tern --model my-model             # use this one, and load it if it isn't
+sesh-tern --load                       # allow it to load one by its own choice
 sesh-tern -- --sandbox read-only        # whatever comes after -- goes to Codex
 ```
 

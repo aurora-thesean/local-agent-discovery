@@ -26,6 +26,7 @@ You need Node.js 20 or newer. There is nothing else to install.
 model-hound pick --tools --context 32000   # only the pick
 model-hound pick --json                    # for programs and agents
 model-hound time                           # times the pick and remembers it
+model-hound load --model my-model          # loads it, with a time limit
 ```
 
 `--endpoint` and `--model` override the choice. Exit code 1 means nothing fits,
@@ -90,28 +91,38 @@ and in a large network only the 256 addresses around this machine's own.
 
 ## How it picks
 
+**A loaded model that can do the job always comes first**, on every server and
+whatever the sizes. When none is loaded, nothing is picked. The message names one
+that would do, with the command that loads it. Loading takes memory from whatever
+else runs there and can fail, so it happens only when you name a model or say
+`--load`. It stops after 5 minutes, or after `--wait`.
+
 A model is ruled out when it only makes embeddings, when it can't call tools and
 the job needs them, when it's too big for this machine's memory, and when its
 server would pass the text on to somebody else, as Ollama does with its cloud
-models. `--model` overrides all of these but the first.
+models. So is one that failed to load on that server before, until you name it or
+load it there yourself. `--model` overrides all of these but the first.
 
 Among the rest, in this order:
 
-1. It's known to call tools, if the job needs them.
-2. It has at least 3 billion parameters. Smaller ones forgot what they had just
+1. It's loaded.
+2. It's known to call tools, if the job needs them.
+3. It has at least 3 billion parameters. Smaller ones forgot what they had just
    read in this repository's own tests.
-3. It takes in as much as the job wants.
-4. It didn't write under 3 tokens a second when it was last timed here.
-5. It's larger, where a doubling counts as a step.
-6. It's already loaded.
-7. It was faster when last timed.
+4. It takes in as much as the job wants.
+5. It didn't write under 3 tokens a second when it was last timed here.
+6. It has worked there before.
+7. It's larger, where a doubling counts as a step. For a model on another machine
+   that never ran there, smaller is better, because that machine's memory isn't
+   known.
+8. It was faster when last timed.
 
 Size stands in for quality, because no server reports quality. Two models of
 one size can differ a lot, and this can't tell them apart.
 
-Ollama gives a model room for 4,096 tokens unless it's told otherwise, by its own
-FAQ. `createChat` asks Ollama, and LM Studio when a model isn't loaded yet, for
-the size that the job needs.
+A model that's loaded keeps the size it has, because asking for another would
+load it again. When a model is loaded on your word, LM Studio and Ollama are asked
+for the size that the job needs.
 
 ## What each server tells
 
@@ -128,19 +139,28 @@ What a server doesn't tell is shown as unknown, never guessed.
 
 ## Tried on
 
-llama.cpp's `llama-server` and Ollama 0.40.25, for real, on Linux. **LM Studio
-and vLLM only on stand-ins** built from LM Studio's documentation and vLLM's
-source. Finding servers on unusual ports was run for real on Linux and Windows,
-in this repository's automated tests, and never on a Mac.
+llama.cpp's `llama-server` and Ollama 0.40.25, for real, on Linux. Finding servers
+on unusual ports was run for real on Linux and Windows, in this repository's
+automated tests, and never on a Mac.
 
-Network discovery and trust were tried on three separate machines that exist only
-inside one Linux computer, with stand-in servers. **They haven't been tried
-between two real computers, or from Windows or a Mac.**
+**LM Studio: only the first half.** Another agent ran it on Windows against LM
+Studio on a second computer. Trusting that server and listing its 27 models
+worked, slowly. The pick was wrong, which is why loaded models come first now.
+Loading a model there and talking to it haven't been tried for real, and neither
+has **vLLM**, for which there are only stand-ins built from its source.
+
+Network discovery was tried on three machines that exist only inside one Linux
+computer, with stand-in servers. It has never been tried on a Mac.
+
+`MODEL_HOUND_TIMINGS=1` shows each question to the system, how long it took and
+whether it answered. That's the first thing to try when it's slow or finds
+nothing.
 
 ## What it keeps
 
 `speed.json` in `~/.local/state/model-hound`, or in `%LOCALAPPDATA%\model-hound`
-on Windows: addresses, model names and speeds. No text. `trust.json` beside it
+on Windows: addresses, model names and speeds. `loads.json` holds which models loaded or
+failed to, with the server's reason. No text of yours. `trust.json` beside them
 holds the networks you allowed and the servers you trust.
 
 ## License

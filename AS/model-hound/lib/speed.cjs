@@ -1,5 +1,6 @@
-// Remembers how fast each model was when it last did something here. The file
-// holds addresses, model names and numbers, never any text.
+// Remembers how fast each model was when it last did something here, and which
+// ones loaded or failed to. The files hold addresses, model names, numbers and
+// what a server gave as its reason, never any text that was sent.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -50,4 +51,28 @@ function rememberSpeed(url, id, { read, written }) {
   });
 }
 
-module.exports = { folder, readFile, rememberSpeed, speedOf, writeFile };
+const historyOf = (url, id) => readFile('loads.json')[keyOf(url, id)] || null;
+
+// A model that works again after it failed is no longer held back.
+function rememberLoad(url, id, failure) {
+  const all = readFile('loads.json');
+  const at = new Date().toISOString();
+  const { worked } = all[keyOf(url, id)] || {};
+  all[keyOf(url, id)] = failure
+    ? {
+        ...(worked && { worked }),
+        failed: { at, why: String(failure).replace(/\s+/g, ' ').slice(0, 200) },
+      }
+    : { worked: at };
+  writeFile('loads.json', all);
+}
+
+module.exports = {
+  folder,
+  historyOf,
+  readFile,
+  rememberLoad,
+  rememberSpeed,
+  speedOf,
+  writeFile,
+};

@@ -2,6 +2,7 @@
 // model-hound: finds the model servers that are running and picks a model.
 const { parseArgs } = require('node:util');
 const { choose, createChat } = require('../lib/index.cjs');
+const { ready } = require('../lib/chat.cjs');
 const {
   describeNearby,
   describeNothing,
@@ -29,6 +30,7 @@ Usage:
   model-hound trusted  Lists the servers that are trusted
   model-hound forget <host:port> | all
   model-hound time     Times the pick on a short made-up text, and remembers it
+  model-hound load     Loads a model: the one named with --model, or its own choice
 
 What the job needs:
   --context <tokens>   How much it would like to read (default 8192)
@@ -36,9 +38,14 @@ What the job needs:
 
 Your own choice wins:
   --endpoint <url>     Use this server
-  --model <name>       Use this model
+  --model <name>       Use this model, and load it if it isn't loaded
+  --load               Allow it to load a model when none that fits is loaded
+  --wait <minutes>     How long loading may take (default 5)
 
   --json               Machine-readable output
+
+Loaded models come first. One that isn't loaded is only named, not used, until
+you allow it, because loading takes memory and can fail.
 
 On this machine it asks the usual ports of LM Studio, Ollama, vLLM and llama.cpp,
 and every other port something here is listening on, for a list of models.
@@ -68,6 +75,8 @@ async function main(argv) {
       tools: { type: 'boolean', default: false },
       endpoint: { type: 'string' },
       model: { type: 'string' },
+      load: { type: 'boolean', default: false },
+      wait: { type: 'string', default: '5' },
       look: { type: 'boolean' },
       'no-look': { type: 'boolean', default: false },
       once: { type: 'boolean', default: false },
@@ -90,13 +99,17 @@ async function main(argv) {
     if (!(await lookAround({ ...values, look, person }))) process.exitCode = 1;
     return undefined;
   }
-  if (!['list', 'pick', 'time'].includes(command))
+  if (!['list', 'pick', 'time', 'load'].includes(command))
     throw new Error(`Unknown command: ${command}. Try --help`);
   const context = Number(values.context);
   if (!(context > 0)) throw new Error('--context takes a number above 0');
 
+  const minutes = Number(values.wait);
+  if (!(minutes > 0)) throw new Error('--wait takes a number above 0');
+
   const { endpoint, model, tools } = values;
-  const choice = await choose({ endpoint, model, context, tools });
+  const load = values.load || command === 'load';
+  const choice = await choose({ endpoint, model, context, tools, load });
   const { best, why, target, servers, asked, refused } = choice;
   // Whoever wants the whole picture, or got nothing, hears about servers
   // nearby as well.
@@ -105,11 +118,22 @@ async function main(argv) {
       ? await untrustedNearby({ person: person && !values.json })
       : { servers: [], unasked: [] };
   let speed;
+  // Looking and picking load nothing. Only these two do.
+  if (['time', 'load'].includes(command) && best) {
+    console.error(describePick(choice));
+    target.model = await ready(target, {
+      minutes,
+      onLoad: ({ model: one, url }) =>
+        console.error(
+          `Loading ${one} at ${url}. That may take minutes, and stops after ${minutes}.`,
+        ),
+    });
+    target.loaded = true;
+    delete target.nearby;
+  }
   if (command === 'time' && best) {
-    const ask = createChat(target, { maxTokens: 100 });
-    // Once to load it, once to time it. The text differs from the last time,
-    // so nothing is left over in the server's memory.
-    await ask([{ role: 'user', content: 'Say ok.' }], { maxTokens: 1 });
+    console.error('Timing it on a short made-up text.');
+    const ask = createChat(target, { maxTokens: 100, patience: 180 });
     ({ speed } = await ask([
       {
         role: 'user',
@@ -130,6 +154,12 @@ async function main(argv) {
               models: server.models.map(publicModel),
             })),
           }),
+          // These would do, but none is loaded. Naming one loads it.
+          not_loaded: choice.cold.map(({ model: one, why: reason }) => ({
+            id: one.key || one.id,
+            url: one.server.url,
+            why: reason,
+          })),
           refused: refused.map(({ model: one, why: reason }) => ({
             id: one.id,
             url: one.server.url,
@@ -148,8 +178,15 @@ async function main(argv) {
     );
   if (command === 'list' && servers.length)
     console.log(`${servers.map(describeServer).join('\n\n')}\n`);
-  if (best) console.log(describePick(choice));
-  else console.error(describeNothing(choice));
+  if (best && command === 'load') console.log(`${target.model} is loaded.`);
+  else if (best && command !== 'time') console.log(describePick(choice));
+  if (!best)
+    console.error(
+      describeNothing(
+        choice,
+        `model-hound ${command === 'time' ? 'time' : 'load'}`,
+      ),
+    );
   const notes = describeNearby(nearby);
   if (notes) console.error(`\n${notes}`);
   if (!best) return;

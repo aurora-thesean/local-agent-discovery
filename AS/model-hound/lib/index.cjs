@@ -5,14 +5,17 @@ const { identify, unlisted } = require('./identify.cjs');
 const { look, neighbours, networks } = require('./network.cjs');
 const { canResize, contextOf, pick } = require('./pick.cjs');
 const { KNOWN, localPorts } = require('./ports.cjs');
-const { speedOf } = require('./speed.cjs');
+const { historyOf, speedOf } = require('./speed.cjs');
 const { isTrusted, mayLook, trusted } = require('./trust.cjs');
 
-const withSpeeds = (server) => ({
+// An instance in LM Studio has an id of its own, so its model's key is what's
+// remembered.
+const withHistory = (server) => ({
   ...server,
   models: server.models.map((model) => ({
     ...model,
-    speed: speedOf(server.url, model.id),
+    speed: speedOf(server.url, model.key || model.id),
+    history: historyOf(server.url, model.key || model.id),
   })),
 });
 
@@ -21,12 +24,16 @@ async function findLocal({ ports, timeout = 1500 } = {}) {
   const found = await Promise.all(
     asked.map(async (port) => {
       // Some servers listen on only one of the two.
-      for (const host of ['127.0.0.1', '[::1]']) {
-        const server = await identify(`http://${host}:${port}`, { timeout });
+      const both = await Promise.all(
+        ['127.0.0.1', '[::1]'].map((host) =>
+          identify(`http://${host}:${port}`, { timeout }),
+        ),
+      );
+      for (const server of both) {
         // Plenty of programs ask for a key. Without one there's no telling
         // what they are, so only the usual ports count.
         if (server && !(server.locked && !KNOWN[port]))
-          return withSpeeds({ ...server, local: true });
+          return withHistory({ ...server, local: true });
       }
       return null;
     }),
@@ -47,7 +54,7 @@ async function findTrusted({ timeout = 1500 } = {}) {
       const server = await identify(`http://${host}:${entry.port}`, {
         timeout,
       });
-      const mac = (await neighbours()).get(host) || null;
+      const mac = (await neighbours(host)).get(host) || null;
       const known = { ...server, local: false, host, port: entry.port, mac };
       return server && isTrusted(known, network) ? { ...known, network } : null;
     };
@@ -68,7 +75,7 @@ async function findTrusted({ timeout = 1500 } = {}) {
         )
           found.push({ ...server, network });
   }
-  return found.map(withSpeeds);
+  return found.map(withHistory);
 }
 
 // Every server on the networks that the user allowed it to search, trusted or
@@ -81,7 +88,7 @@ async function findNearby() {
     if (!network.look) continue;
     for (const server of await look(network))
       servers.push(
-        withSpeeds({
+        withHistory({
           ...server,
           network,
           trusted: isTrusted(server, network),
@@ -109,7 +116,7 @@ async function findNamed(address, { model, timeout = 5000 } = {}) {
       : found;
   if (!server) throw new Error(`No model server answered at ${base}`);
   const local = /^(127\.|localhost$|\[::1\]$)/.test(url.hostname);
-  return withSpeeds({ ...server, local });
+  return withHistory({ ...server, local });
 }
 
 // Everything a caller needs to send the job: where, to which model, and how
@@ -131,7 +138,8 @@ function targetOf(best, need) {
       },
     }),
   };
-  if (!canResize(best)) return { ...target, context };
+  // Asking Ollama for another size than it has loaded makes it load again.
+  if (!canResize(best) || (loaded && !need.load)) return { ...target, context };
   const longest = contextOf(best);
   const wanted = longest ? Math.min(need.context, longest) : need.context;
   return { ...target, context: Math.max(wanted, (loaded && context) || 0) };
