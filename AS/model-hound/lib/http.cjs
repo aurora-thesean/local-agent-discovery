@@ -5,12 +5,17 @@ const https = require('node:https');
 
 const LIMIT = 4 * 1024 * 1024;
 
+// How long to wait for a machine to take the call at all. One that isn't there
+// says nothing, so waiting longer tells no more.
+const CONNECT = 5000;
+
 function request(address, { body, timeout = 1500 } = {}) {
   const url = new URL(address);
   const client = url.protocol === 'https:' ? https : http;
   return new Promise((resolve) => {
     const end = (result) => {
       clearTimeout(timer);
+      clearTimeout(knocking);
       call.destroy();
       resolve(result);
     };
@@ -41,7 +46,19 @@ function request(address, { body, timeout = 1500 } = {}) {
         });
       },
     );
-    const timer = setTimeout(() => end({ status: 0 }), timeout);
+    // Late isn't the same as absent. A busy computer takes the call and then
+    // takes its time.
+    let taken = false;
+    const timer = setTimeout(() => end({ status: 0, late: taken }), timeout);
+    const knocking = setTimeout(
+      () => taken || end({ status: 0 }),
+      Math.min(CONNECT, timeout),
+    );
+    call.on('socket', (socket) =>
+      socket.on('connect', () => {
+        taken = true;
+      }),
+    );
     call.on('error', (error) => end({ status: 0, code: error.code }));
     call.end(body ? JSON.stringify(body) : undefined);
   });

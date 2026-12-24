@@ -6,6 +6,8 @@
 //   node benchmark/harness.cjs table --label LABEL
 //
 // --instructions FILE replaces the instructions that Codex gives every model.
+// --only-first-system keeps Codex from sending instructions after the start,
+// which some chat templates refuse.
 //
 // The server must offer /v1/responses and /v1/chat/completions, as
 // llama-server does. Each run gets its own Codex home and working folder, and
@@ -42,11 +44,19 @@ const addLine = (file, row) => {
 const LEFT_OUT = ['multi_agent', 'goals', 'plugins', 'apps', 'view_image'];
 const COMPACTING = 'CONTEXT CHECKPOINT COMPACTION';
 
-const config = (port, model, window, limit, instructions) => `${
+const LATER = ['permissions', 'collaboration_mode', 'apps'];
+
+const config = (
+  port,
+  model,
+  window,
+  limit,
+  { instructions, 'only-first-system': onlyFirst },
+) => `${
   instructions
     ? `model_instructions_file = ${JSON.stringify(path.resolve(instructions))}\n`
     : ''
-}model = "${model}"
+}${onlyFirst ? LATER.map((name) => `include_${name}_instructions = false\n`).join('') : ''}model = "${model}"
 model_provider = "local"
 model_context_window = ${window}
 model_auto_compact_token_limit = ${limit}
@@ -328,7 +338,7 @@ async function runAll(options) {
             model,
             window,
             roomFor(way, options),
-            options.instructions,
+            options,
           ),
         );
         const id = crypto.randomUUID();
@@ -545,6 +555,7 @@ async function main() {
       window: { type: 'string', default: '16384' },
       limit: { type: 'string', default: '9000' },
       instructions: { type: 'string' },
+      'only-first-system': { type: 'boolean' },
       minutes: { type: 'string', default: '45' },
     },
   });

@@ -81,6 +81,24 @@ Three settings mattered more than how the session was carried over.
   the routes with each other. They don't say what other hardware would do.
 - One model and one harness were tested.
 
+## Can the model write the rules out by itself?
+
+No sign of it. Two ways were tried with the same 20B model on the server that
+keeps the agent's words, on the first five jobs, next to the plain fork:
+
+- **List first**: the fork is told to list everything that was agreed before it
+  does the job. It finished 2 of 5: slugs and amounts.
+- **Notes**: one fork only writes that list, and a new session does the job from
+  it. It finished 2 of 4: amounts and retries. The fifth wasn't run.
+- **Plain fork**: 3 of 5: amounts, rows and ranges.
+
+The model's own lists tend to leave out what the agent settled, which is also
+what a plain fork loses. A gain of three jobs or more was to count as help, and
+neither way was ahead. The last three jobs weren't run, because this model isn't
+one that the people this is for can load. So `sesh-tern` doesn't do either. What
+helps for certain is to write the rules into the next step yourself:
+`sesh-tern "Do the next step. Keep to these rules: ..."`.
+
 ## Against the predictions
 
 Expected on these four jobs: **Fork, whole** 3, **Fork, compacted** 2. They got 2

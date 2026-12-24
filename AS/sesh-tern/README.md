@@ -44,6 +44,10 @@ with OpenAI's service, and not well.
 - **It gives the model instructions that fit.** Codex tells every model to edit
   with a tool that it only gives to models it knows.
   [These instructions](lib/instructions.md) name the tools that are there.
+- **It leaves out instructions that a model's template refuses.** Codex adds some
+  after the start of a conversation. Qwen 3.5's template refuses the whole
+  request then, and Codex only says that it's reconnecting. A third small request
+  shows whether that happens. If so, Codex is told not to send them.
 - **It sets the size of the window** from what the server says, so that Codex
   summarises in time.
 
@@ -63,8 +67,8 @@ ends. The fork stays among your Codex sessions, so you can resume it.
 Not reliably. In a test on small coding jobs, a 20B model finished two jobs of
 four from a fork like this one. It finished all four when the agreed rules were
 written out for it. [The results](benchmark/RESULTS-NEXT-STEP.md) say how far to
-trust that, and whether the rules can be carried over by themselves is being
-tested now.
+trust that. Having the model write the rules out by itself first didn't help, so
+put the ones that matter into the next step yourself.
 
 ## Limits
 

@@ -89,6 +89,9 @@ listening on. It asks each one for its list of models. Anything that doesn't
 answer like a model server is left out. On a network, only the four usual ports,
 and in a large network only the 256 addresses around this machine's own.
 
+A server that takes the call but is slow to answer isn't called absent. One that
+you named or trusted gets 20 seconds, and then you're told that it's late.
+
 ## How it picks
 
 **A loaded model that can do the job always comes first**, on every server and

@@ -170,7 +170,7 @@ async function inTurns(items, atOnce, work) {
 }
 
 // Asks the usual ports of every address nearby for a list of models.
-async function look(network, { ports, timeout = 500, atOnce = 128 } = {}) {
+async function look(network, { ports, timeout = 1500, atOnce = 256 } = {}) {
   const doors = addressesOn(network).flatMap((host) =>
     (ports || Object.keys(KNOWN).map(Number)).map((port) => ({ host, port })),
   );
@@ -182,7 +182,7 @@ async function look(network, { ports, timeout = 500, atOnce = 128 } = {}) {
   const servers = await Promise.all(
     open.map(async ({ host, port }) => {
       const server = await identify(`http://${host}:${port}`, {
-        timeout: 3000,
+        timeout: 10000,
       });
       return server && { ...server, local: false, host, port };
     }),

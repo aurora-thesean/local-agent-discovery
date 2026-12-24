@@ -126,8 +126,8 @@ async function main(args) {
             `Loading ${target.model} at ${url}. That may take minutes, and stops after ${minutes}`,
           ),
       });
-  const { wordsReach } = options.dryRun
-    ? { wordsReach: null }
+  const { wordsReach, laterInstructions } = options.dryRun
+    ? { wordsReach: null, laterInstructions: true }
     : await probe({ url: target.url, model });
   const known = await windowOf({ ...target, model });
   const window = known || UNKNOWN;
@@ -142,6 +142,11 @@ async function main(args) {
   if (wordsReach === false)
     say(
       "This server drops what an agent says next to a tool call. The copy has those words in the tool's result instead",
+    );
+
+  if (!laterInstructions)
+    say(
+      "This model's chat template refuses instructions after the start, so Codex doesn't tell it about permissions. They still hold",
     );
 
   const copyId = newId();
@@ -161,7 +166,7 @@ async function main(args) {
   const command = [
     ...codex,
     ...(terminal ? ['fork'] : ['exec', 'fork', '--skip-git-repo-check']),
-    ...settings({ target, model, window }),
+    ...settings({ target, model, window, laterInstructions }),
     ...(terminal || session.readOnly
       ? []
       : ['-c', 'sandbox_mode="workspace-write"']),

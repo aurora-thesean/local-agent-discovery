@@ -23,7 +23,11 @@ async function windowOf(target) {
   return running?.context_length || null;
 }
 
-function settings({ target, model, window }) {
+// Codex's texts about permissions, modes and apps, which it sends as
+// instructions after the start.
+const LATER = ['permissions', 'collaboration_mode', 'apps'];
+
+function settings({ target, model, window, laterInstructions = true }) {
   const text = JSON.stringify;
   const provider = `model_providers.${PROVIDER}`;
   return [
@@ -40,6 +44,9 @@ function settings({ target, model, window }) {
     'web_search="disabled"',
     'skills.bundled.enabled=false',
     ...LEFT_OUT.map((name) => `features.${name}=false`),
+    ...(laterInstructions
+      ? []
+      : LATER.map((name) => `include_${name}_instructions=false`)),
   ].flatMap((setting) => ['-c', setting]);
 }
 

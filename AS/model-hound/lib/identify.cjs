@@ -176,11 +176,13 @@ const fromVllm = (list) =>
 const plain = (list) =>
   list.map((entry) => model({ id: entry.id, type: typeFromName(entry.id) }));
 
-// Resolves to null when nothing there answers like a model server.
-async function identify(base, { timeout } = {}) {
+// Resolves to null when nothing there answers like a model server. With
+// tellLate, a server that didn't answer in time comes back as { late: true }.
+async function identify(base, { timeout, tellLate } = {}) {
   const options = { timeout };
   const get = async (path) => (await request(`${base}${path}`, options)).json;
   const first = await request(`${base}/v1/models`, options);
+  if (first.late && tellLate) return { url: base, late: true, models: [] };
   if (first.status === 401 || first.status === 403)
     return { url: base, kind: null, version: null, locked: true, models: [] };
   const list = first.json?.data;

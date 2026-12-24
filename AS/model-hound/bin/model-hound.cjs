@@ -165,6 +165,7 @@ async function main(argv) {
             url: one.server.url,
             why: reason,
           })),
+          late: choice.late,
           ports_asked: asked.length,
           not_trusted_yet: nearby.servers.map(({ network, ...server }) => ({
             ...server,
@@ -176,6 +177,8 @@ async function main(argv) {
         2,
       ),
     );
+  if (choice.late.length && servers.length)
+    console.error(`No answer in time from ${choice.late.join(', ')}.`);
   if (command === 'list' && servers.length)
     console.log(`${servers.map(describeServer).join('\n\n')}\n`);
   if (best && command === 'load') console.log(`${target.model} is loaded.`);

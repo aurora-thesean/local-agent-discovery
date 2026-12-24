@@ -41,19 +41,29 @@ async function findLocal({ ports, timeout = 1500 } = {}) {
   return { servers: found.filter(Boolean), asked };
 }
 
+// A server that somebody named or trusted is worth waiting for.
+const PATIENT = 20000;
+
 // The trusted servers that can be reached now. Each is asked for its models
-// again, and its hardware address is checked again.
-async function findTrusted({ timeout = 1500 } = {}) {
+// again, and its hardware address is checked again. late: those that something
+// is at, but that didn't answer in time.
+async function findTrusted({ timeout = PATIENT } = {}) {
   const entries = trusted();
-  if (!entries.length) return [];
+  if (!entries.length) return { servers: [], late: [] };
   const here = await networks();
   const found = [];
+  const late = [];
   for (const network of here) {
     const missing = [];
     const at = async (entry, host) => {
       const server = await identify(`http://${host}:${entry.port}`, {
         timeout,
+        tellLate: true,
       });
+      if (server?.late) {
+        late.push(server.url);
+        return null;
+      }
       const mac = (await neighbours(host)).get(host) || null;
       const known = { ...server, local: false, host, port: entry.port, mac };
       return server && isTrusted(known, network) ? { ...known, network } : null;
@@ -65,7 +75,8 @@ async function findTrusted({ timeout = 1500 } = {}) {
         if (mac === entry.mac && host !== entry.host)
           server ||= await at(entry, host);
       if (server) found.push(server);
-      else missing.push(entry);
+      else if (!late.some((url) => url.endsWith(`${entry.host}:${entry.port}`)))
+        missing.push(entry);
     }
     if (missing.length && mayLook(network))
       for (const server of await look(network))
@@ -75,7 +86,7 @@ async function findTrusted({ timeout = 1500 } = {}) {
         )
           found.push({ ...server, network });
   }
-  return found.map(withHistory);
+  return { servers: found.map(withHistory), late };
 }
 
 // Every server on the networks that the user allowed it to search, trusted or
@@ -99,12 +110,16 @@ async function findNearby() {
 }
 
 // One server that the user named, wherever it is.
-async function findNamed(address, { model, timeout = 5000 } = {}) {
+async function findNamed(address, { model, timeout = PATIENT } = {}) {
   const url = new URL(
     /^https?:\/\//.test(address) ? address : `http://${address}`,
   );
   const base = `${url.origin}${url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '')}`;
-  const found = await identify(base, { timeout });
+  const found = await identify(base, { timeout, tellLate: true });
+  if (found?.late)
+    throw new Error(
+      `${base} gave no answer in ${timeout / 1000} seconds. Something is there, but it's busy or stuck`,
+    );
   // Some servers don't list their models, or not all of them. Whoever names
   // both the server and the model is taken at their word.
   const listed = found?.models.some((one) =>
@@ -151,7 +166,8 @@ async function choose({ endpoint, model, ...need } = {}) {
   const { servers, asked } = endpoint
     ? { servers: [await findNamed(endpoint, { model })], asked: [] }
     : await findLocal();
-  if (!endpoint) servers.push(...(await findTrusted()));
+  const near = endpoint ? { servers: [], late: [] } : await findTrusted();
+  servers.push(...near.servers);
   const wanted = model
     ? servers.map((server) => ({
         ...server,
@@ -165,6 +181,7 @@ async function choose({ endpoint, model, ...need } = {}) {
     ...choice,
     servers,
     asked,
+    late: near.late,
     target: choice.best && targetOf(choice.best, choice.need),
   };
 }

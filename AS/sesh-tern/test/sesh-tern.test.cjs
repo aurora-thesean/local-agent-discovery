@@ -271,6 +271,33 @@ test('a model is loaded only when somebody says so', (t) => {
   );
 });
 
+test("Codex's later instructions are left out where a template refuses them", async (t) => {
+  const { home, work, given, tern } = rooms(t);
+  place(home, OLD, everything(), { cwd: work });
+  const setting = 'include_permissions_instructions=false';
+  await using(server(), async ({ url }) => {
+    await tern('--endpoint', url);
+    assert.ok(!given().args.includes(setting));
+  });
+  const { '/v1/responses': respond, ...rest } = server();
+  await using(
+    {
+      ...rest,
+      '/v1/responses': (body, response) => {
+        if (!body.input.some(({ role }) => role === 'developer'))
+          return respond(body, response);
+        response.writeHead(500);
+        response.end('{"error":{"message":"System message must be first"}}');
+      },
+    },
+    async ({ url }) => {
+      const { output } = await tern('--endpoint', url);
+      assert.match(output, /refuses instructions after the start/);
+      assert.ok(given().args.includes(setting), output);
+    },
+  );
+});
+
 test('a server that Codex cannot use is refused before Codex starts', (t) =>
   using({ ...server(), '/v1/responses': undefined }, async ({ url }) => {
     const { home, work, given, tern } = rooms(t);

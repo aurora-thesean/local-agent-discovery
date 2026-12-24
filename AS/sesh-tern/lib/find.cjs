@@ -62,7 +62,11 @@ function firstLine(file) {
 }
 
 const same = (a, b) => {
-  const plain = (folder) => {
+  const plain = (given) => {
+    // Codex on Windows writes some folders with this in front.
+    const folder = given.replace(/^\\\\\?\\(UNC\\)?/, (_, share) =>
+      share ? '\\\\' : '',
+    );
     try {
       return fs.realpathSync.native(folder);
     } catch {

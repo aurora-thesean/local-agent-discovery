@@ -154,8 +154,15 @@ async function trustOne(address, { once, always, time }) {
     throw new Error(
       `${host} isn't on a network that this machine is on now. A server elsewhere can be named each time with --endpoint`,
     );
-  await answers(host, Number(port), 3000);
-  const server = await identify(`http://${host}:${port}`, { timeout: 5000 });
+  await answers(host, Number(port), 10000);
+  const server = await identify(`http://${host}:${port}`, {
+    timeout: 20000,
+    tellLate: true,
+  });
+  if (server?.late)
+    throw new Error(
+      `${host}:${port} gave no answer in 20 seconds. Something is there, but it's busy or stuck`,
+    );
   if (!server) throw new Error(`No model server answered at ${host}:${port}`);
   const mac = (await neighbours(host)).get(host) || null;
   report(

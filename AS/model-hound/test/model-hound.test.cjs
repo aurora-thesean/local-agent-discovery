@@ -10,7 +10,12 @@ process.env.MODEL_HOUND_HOME = home;
 after(() => fs.rmSync(home, { recursive: true, force: true }));
 
 const fake = require('./fakes.cjs');
-const { choose, createChat, findLocal } = require('../lib/index.cjs');
+const {
+  choose,
+  createChat,
+  findLocal,
+  findNamed,
+} = require('../lib/index.cjs');
 const { billionsFrom, identify } = require('../lib/identify.cjs');
 const { pick } = require('../lib/pick.cjs');
 const { addressesOn, isPrivate, tidyMac } = require('../lib/network.cjs');
@@ -602,6 +607,16 @@ test('the command names a model to load, and loads it only when told', () =>
         ['made-up/huge', 'made-up/nine'],
       );
     },
+  ));
+
+test('a server that answers late is not called absent', () =>
+  using(
+    { '/v1/models': (_, response) => void response.writeHead(200) },
+    (one) =>
+      assert.rejects(
+        findNamed(one.url, { timeout: 200 }),
+        /no answer in 0.2 seconds. Something is there/,
+      ),
   ));
 
 test('loading ends at its limit, and that counts as a failure', () =>

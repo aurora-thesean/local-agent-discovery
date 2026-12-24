@@ -61,7 +61,9 @@ function describeCold({ cold, servers }, command = 'model-hound pick') {
 }
 
 function describeNothing(choice, command) {
-  const { servers, asked, refused, need } = choice;
+  const { servers, asked, refused, need, late = [] } = choice;
+  if (late.length && !servers.length)
+    return `${late.join(', ')} gave no answer in time. Something is there, but it's busy or stuck. Try again, or name it with --endpoint`;
   if (choice.cold?.length) return describeCold(choice, command);
   if (!servers.length)
     return [
