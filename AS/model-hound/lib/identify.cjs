@@ -48,10 +48,21 @@ const model = (fields) => ({
   ...fields,
 });
 
-// LM Studio 0.4 and later: GET /api/v1/models.
-function fromLmStudio(list) {
+// LM Studio 0.4 and later: GET /api/v1/models. Its documentation doesn't say
+// whether a model that was loaded by hand in the app is listed there as an
+// instance. The older list has a state for every model, so where the new one
+// shows nothing loaded, the older one has the last word.
+function fromLmStudio(list, older = []) {
   return list.map((entry) => {
-    const [instance] = [...(entry.loaded_instances || [])].sort(
+    const other = older.find(
+      (one) => one.id === entry.key && one.state === 'loaded',
+    );
+    const instances = entry.loaded_instances?.length
+      ? entry.loaded_instances
+      : other
+        ? [{ config: { context_length: other.loaded_context_length } }]
+        : [];
+    const [instance] = [...instances].sort(
       (a, b) =>
         (b.config?.context_length || 0) - (a.config?.context_length || 0),
     );
@@ -165,11 +176,13 @@ const fromVllm = (list) =>
 const plain = (list) =>
   list.map((entry) => model({ id: entry.id, type: typeFromName(entry.id) }));
 
-// Resolves to null when nothing there answers like a model server.
-async function identify(base, { timeout } = {}) {
+// Resolves to null when nothing there answers like a model server. With
+// tellLate, a server that didn't answer in time comes back as { late: true }.
+async function identify(base, { timeout, tellLate } = {}) {
   const options = { timeout };
   const get = async (path) => (await request(`${base}${path}`, options)).json;
   const first = await request(`${base}/v1/models`, options);
+  if (first.late && tellLate) return { url: base, late: true, models: [] };
   if (first.status === 401 || first.status === 403)
     return { url: base, kind: null, version: null, locked: true, models: [] };
   const list = first.json?.data;
@@ -199,8 +212,14 @@ async function identify(base, { timeout } = {}) {
     get('/api/v1/models'),
     get('/api/tags'),
   ]);
-  if (Array.isArray(studio?.models) && studio.models.every((one) => one.key))
-    return found('LM Studio', fromLmStudio(studio.models));
+  if (Array.isArray(studio?.models) && studio.models.every((one) => one.key)) {
+    const cold = !studio.models.some((one) => one.loaded_instances?.length);
+    const older = cold ? (await get('/api/v0/models'))?.data : [];
+    return found(
+      'LM Studio',
+      fromLmStudio(studio.models, Array.isArray(older) ? older : []),
+    );
+  }
   if (Array.isArray(tags?.models))
     return found(
       'Ollama',

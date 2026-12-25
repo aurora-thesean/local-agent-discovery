@@ -5,14 +5,17 @@ const { identify, unlisted } = require('./identify.cjs');
 const { look, neighbours, networks } = require('./network.cjs');
 const { canResize, contextOf, pick } = require('./pick.cjs');
 const { KNOWN, localPorts } = require('./ports.cjs');
-const { speedOf } = require('./speed.cjs');
+const { historyOf, speedOf } = require('./speed.cjs');
 const { isTrusted, mayLook, trusted } = require('./trust.cjs');
 
-const withSpeeds = (server) => ({
+// An instance in LM Studio has an id of its own, so its model's key is what's
+// remembered.
+const withHistory = (server) => ({
   ...server,
   models: server.models.map((model) => ({
     ...model,
-    speed: speedOf(server.url, model.id),
+    speed: speedOf(server.url, model.key || model.id),
+    history: historyOf(server.url, model.key || model.id),
   })),
 });
 
@@ -21,12 +24,16 @@ async function findLocal({ ports, timeout = 1500 } = {}) {
   const found = await Promise.all(
     asked.map(async (port) => {
       // Some servers listen on only one of the two.
-      for (const host of ['127.0.0.1', '[::1]']) {
-        const server = await identify(`http://${host}:${port}`, { timeout });
+      const both = await Promise.all(
+        ['127.0.0.1', '[::1]'].map((host) =>
+          identify(`http://${host}:${port}`, { timeout }),
+        ),
+      );
+      for (const server of both) {
         // Plenty of programs ask for a key. Without one there's no telling
         // what they are, so only the usual ports count.
         if (server && !(server.locked && !KNOWN[port]))
-          return withSpeeds({ ...server, local: true });
+          return withHistory({ ...server, local: true });
       }
       return null;
     }),
@@ -34,20 +41,30 @@ async function findLocal({ ports, timeout = 1500 } = {}) {
   return { servers: found.filter(Boolean), asked };
 }
 
+// A server that somebody named or trusted is worth waiting for.
+const PATIENT = 20000;
+
 // The trusted servers that can be reached now. Each is asked for its models
-// again, and its hardware address is checked again.
-async function findTrusted({ timeout = 1500 } = {}) {
+// again, and its hardware address is checked again. late: those that something
+// is at, but that didn't answer in time.
+async function findTrusted({ timeout = PATIENT } = {}) {
   const entries = trusted();
-  if (!entries.length) return [];
+  if (!entries.length) return { servers: [], late: [] };
   const here = await networks();
   const found = [];
+  const late = [];
   for (const network of here) {
     const missing = [];
     const at = async (entry, host) => {
       const server = await identify(`http://${host}:${entry.port}`, {
         timeout,
+        tellLate: true,
       });
-      const mac = (await neighbours()).get(host) || null;
+      if (server?.late) {
+        late.push(server.url);
+        return null;
+      }
+      const mac = (await neighbours(host)).get(host) || null;
       const known = { ...server, local: false, host, port: entry.port, mac };
       return server && isTrusted(known, network) ? { ...known, network } : null;
     };
@@ -58,7 +75,8 @@ async function findTrusted({ timeout = 1500 } = {}) {
         if (mac === entry.mac && host !== entry.host)
           server ||= await at(entry, host);
       if (server) found.push(server);
-      else missing.push(entry);
+      else if (!late.some((url) => url.endsWith(`${entry.host}:${entry.port}`)))
+        missing.push(entry);
     }
     if (missing.length && mayLook(network))
       for (const server of await look(network))
@@ -68,7 +86,7 @@ async function findTrusted({ timeout = 1500 } = {}) {
         )
           found.push({ ...server, network });
   }
-  return found.map(withSpeeds);
+  return { servers: found.map(withHistory), late };
 }
 
 // Every server on the networks that the user allowed it to search, trusted or
@@ -81,7 +99,7 @@ async function findNearby() {
     if (!network.look) continue;
     for (const server of await look(network))
       servers.push(
-        withSpeeds({
+        withHistory({
           ...server,
           network,
           trusted: isTrusted(server, network),
@@ -92,12 +110,16 @@ async function findNearby() {
 }
 
 // One server that the user named, wherever it is.
-async function findNamed(address, { model, timeout = 5000 } = {}) {
+async function findNamed(address, { model, timeout = PATIENT } = {}) {
   const url = new URL(
     /^https?:\/\//.test(address) ? address : `http://${address}`,
   );
   const base = `${url.origin}${url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '')}`;
-  const found = await identify(base, { timeout });
+  const found = await identify(base, { timeout, tellLate: true });
+  if (found?.late)
+    throw new Error(
+      `${base} gave no answer in ${timeout / 1000} seconds. Something is there, but it's busy or stuck`,
+    );
   // Some servers don't list their models, or not all of them. Whoever names
   // both the server and the model is taken at their word.
   const listed = found?.models.some((one) =>
@@ -109,7 +131,7 @@ async function findNamed(address, { model, timeout = 5000 } = {}) {
       : found;
   if (!server) throw new Error(`No model server answered at ${base}`);
   const local = /^(127\.|localhost$|\[::1\]$)/.test(url.hostname);
-  return withSpeeds({ ...server, local });
+  return withHistory({ ...server, local });
 }
 
 // Everything a caller needs to send the job: where, to which model, and how
@@ -131,7 +153,8 @@ function targetOf(best, need) {
       },
     }),
   };
-  if (!canResize(best)) return { ...target, context };
+  // Asking Ollama for another size than it has loaded makes it load again.
+  if (!canResize(best) || (loaded && !need.load)) return { ...target, context };
   const longest = contextOf(best);
   const wanted = longest ? Math.min(need.context, longest) : need.context;
   return { ...target, context: Math.max(wanted, (loaded && context) || 0) };
@@ -143,7 +166,8 @@ async function choose({ endpoint, model, ...need } = {}) {
   const { servers, asked } = endpoint
     ? { servers: [await findNamed(endpoint, { model })], asked: [] }
     : await findLocal();
-  if (!endpoint) servers.push(...(await findTrusted()));
+  const near = endpoint ? { servers: [], late: [] } : await findTrusted();
+  servers.push(...near.servers);
   const wanted = model
     ? servers.map((server) => ({
         ...server,
@@ -157,6 +181,7 @@ async function choose({ endpoint, model, ...need } = {}) {
     ...choice,
     servers,
     asked,
+    late: near.late,
     target: choice.best && targetOf(choice.best, choice.need),
   };
 }

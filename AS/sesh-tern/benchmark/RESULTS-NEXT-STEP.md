@@ -3,10 +3,11 @@
 Written by an AI agent on 2026-12-24. [The predictions](PREDICTIONS-NEXT-STEP.md)
 were written first, and that file also holds every change made on the way.
 
-**In short:** `sesh-tern` was no better than forking the session in Codex
-itself, and took more than twice as long. Neither was reliable: two jobs of
-four. The same model finished all four when the agreed rules were written out
-for it in three lines.
+**In short:** the first `sesh-tern` was no better than forking the session in
+Codex itself, and took more than twice as long. It now starts that fork instead. A
+fork isn't reliable: a 20B model finished two jobs of four, and Qwen 3.5 9B four
+of eight. With the agreed rules written out in three lines, they finished four of
+four and seven of eight.
 
 ## What was tested
 
@@ -79,7 +80,60 @@ Three settings mattered more than how the session was carried over.
   longer sets a temperature.
 - The machine has four processor cores and no graphics card. The speeds compare
   the routes with each other. They don't say what other hardware would do.
-- One model and one harness were tested.
+- One harness was tested, and two models, one of them on two routes only.
+
+## All eight jobs with a model in real use
+
+Qwen 3.5 9B at 4 bits, on the same machine, with its own chat template and its
+makers' settings for precise coding. **sesh-tern** here is the command as it is
+now, which starts Codex's own fork.
+
+| | Rules written out | sesh-tern |
+|---|---|---|
+| Finished: every test passes | 7 of 8 | 4 of 8 |
+| Does the basic job | 8 of 8 | 8 of 8 |
+| Keeps the rule the user stated | 7 of 8 | 7 of 8 |
+| Keeps what the agent settled | 8 of 8 | 4 of 8 |
+| Keeps the rule the user changed | 8 of 8 | 8 of 8 |
+| Seconds per job | 302 | 382 |
+| Tokens read per second | 54 | 51 |
+| Tokens written per second | 4.9 | 4.5 |
+
+Expected were 6 and 3. So this model can do the work when it knows the rules. All
+four failures lost what the agent had settled by itself, as with the 20B model.
+Each job ran once per way, so a difference of one job means nothing.
+
+`sesh-tern` also ran once on the server that drops the agent's words, with the
+20B model and its own template. It noticed that, put the words into the results of
+the commands, and finished the job, amounts, with the settled detail kept. A plain
+fork had finished 0 of 4 there.
+
+## Can the model write the rules out by itself?
+
+No sign of it. Two ways were tried with the same 20B model on the server that
+keeps the agent's words, on the first five jobs, next to the plain fork:
+
+- **List first**: the fork is told to list everything that was agreed before it
+  does the job. It finished 2 of 5: slugs and amounts.
+- **Notes**: one fork only writes that list, and a new session does the job from
+  it. It finished 2 of 4: amounts and retries. The fifth wasn't run.
+- **Plain fork**: 3 of 5: amounts, rows and ranges.
+
+The model's own lists tend to leave out what the agent settled, which is also
+what a plain fork loses. A gain of three jobs or more was to count as help, and
+neither way was ahead. The last three jobs weren't run, because this model isn't
+one that the people this is for can load. So `sesh-tern` doesn't do either. What
+helps for certain is to write the rules into the next step yourself:
+`sesh-tern "Do the next step. Keep to these rules: ..."`.
+
+## Does it help to repeat what was said?
+
+Not enough to show. `sesh-tern` was given an option that repeated everything the
+user and the agent had said beside the next step, without the files in between.
+Qwen 3.5 9B finished 2 of 4 jobs that way, against 3 of 4 without it on the same
+jobs. The measure for help, seven of eight, was then out of reach, so the test
+was stopped and the option wasn't kept. The model had the sentence right in front
+of it and still didn't treat it as a rule. Written as a rule, it did.
 
 ## Against the predictions
 
@@ -94,9 +148,11 @@ isn't worth keeping for Codex sessions that a harness can fork.
 node benchmark/harness.cjs run --codex codex --server http://127.0.0.1:8080 \
   --model gpt-oss-20b --label mine --instructions lib/instructions.md --limit 5000
 node benchmark/harness.cjs table --label mine
-# The table above
+# The first table
 node benchmark/harness.cjs table --jobs slugs,amounts,retries,rows \
   --label gpt-oss-20b-fitted,gpt-oss-20b-heard
+# The table for Qwen 3.5 9B. Its template needs --only-first-system to run again
+node benchmark/harness.cjs table --label qwen3.5-9b
 ```
 
 Signed: a clew of Stoulith, a Thesean Duet (agent), via aurora-thesean
