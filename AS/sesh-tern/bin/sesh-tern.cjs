@@ -12,6 +12,7 @@ const {
 const { UUID, codexHome, findSession } = require('../lib/find.cjs');
 const { makeCopy, readSession } = require('../lib/copy.cjs');
 const { probe } = require('../lib/probe.cjs');
+const { startRelay } = require('../lib/relay.cjs');
 const {
   findCodex,
   newId,
@@ -154,7 +155,7 @@ async function main(args) {
 
   if (!laterInstructions)
     say(
-      "This model's chat template refuses instructions after the start, so Codex doesn't tell it about permissions. They still hold",
+      "This model's chat template refuses instructions after the start, so they reach it as the user's words",
     );
 
   const copyId = newId();
@@ -172,10 +173,10 @@ async function main(args) {
 
   const terminal = process.stdin.isTTY && process.stdout.isTTY;
   const readOnly = options.readOnly || (!terminal && session.readOnly);
-  const command = [
+  const commandFor = (base) => [
     ...codex,
     ...(terminal ? ['fork'] : ['exec', 'fork', '--skip-git-repo-check']),
-    ...settings({ target, model, window, laterInstructions }),
+    ...settings({ target, model, window, base }),
     // In a terminal the person's own settings hold, unless they said otherwise.
     ...(terminal && !options.readOnly
       ? []
@@ -186,7 +187,7 @@ async function main(args) {
   ];
   if (options.dryRun)
     return console.log(
-      command
+      commandFor()
         .map((part) =>
           /^[\w./:@=-]+$/.test(part) ? part : JSON.stringify(part),
         )
@@ -194,9 +195,13 @@ async function main(args) {
     );
   say(`Session text goes to ${new URL(target.url).host} and nowhere else`);
   const file = putCopy(copy.lines, copyId, home);
+  let relay;
   try {
-    process.exitCode = await run(command[0], command.slice(1), { cwd: folder });
+    if (!laterInstructions) relay = await startRelay(target.url);
+    const [command, ...rest] = commandFor(relay?.url);
+    process.exitCode = await run(command, rest, { cwd: folder });
   } finally {
+    relay?.stop();
     fs.rmSync(file, { force: true });
   }
 }

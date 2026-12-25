@@ -23,18 +23,15 @@ async function windowOf(target) {
   return running?.context_length || null;
 }
 
-// Codex's texts about permissions, modes and apps, which it sends as
-// instructions after the start.
-const LATER = ['permissions', 'collaboration_mode', 'apps'];
-
-function settings({ target, model, window, laterInstructions = true }) {
+// base: where Codex sends its requests, when that isn't the server itself.
+function settings({ target, model, window, base = target.url }) {
   const text = JSON.stringify;
   const provider = `model_providers.${PROVIDER}`;
   return [
     `model=${text(model)}`,
     `model_provider=${text(PROVIDER)}`,
     `${provider}.name=${text(PROVIDER)}`,
-    `${provider}.base_url=${text(`${target.url}/v1`)}`,
+    `${provider}.base_url=${text(`${base}/v1`)}`,
     `${provider}.wire_api="responses"`,
     // A small machine can take minutes over one reply.
     `${provider}.stream_idle_timeout_ms=1800000`,
@@ -44,9 +41,6 @@ function settings({ target, model, window, laterInstructions = true }) {
     'web_search="disabled"',
     'skills.bundled.enabled=false',
     ...LEFT_OUT.map((name) => `features.${name}=false`),
-    ...(laterInstructions
-      ? []
-      : LATER.map((name) => `include_${name}_instructions=false`)),
   ].flatMap((setting) => ['-c', setting]);
 }
 

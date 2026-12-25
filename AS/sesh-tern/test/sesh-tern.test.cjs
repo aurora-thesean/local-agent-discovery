@@ -10,6 +10,7 @@ const zlib = require('node:zlib');
 const fake = require('../../model-hound/test/fakes.cjs');
 const { findSession } = require('../lib/find.cjs');
 const { makeCopy, readSession } = require('../lib/copy.cjs');
+const { startRelay } = require('../lib/relay.cjs');
 
 const TERN = path.join(__dirname, '../bin/sesh-tern.cjs');
 const OLD = '0199a213-81a0-7800-8aa0-bbab2a035a53';
@@ -271,31 +272,86 @@ test('a model is loaded only when somebody says so', (t) => {
   );
 });
 
-test("Codex's later instructions are left out where a template refuses them", async (t) => {
+// Answers as Qwen 3.5's chat template does. heard: what got through.
+function strict(heard = []) {
+  const { '/v1/responses': respond, ...rest } = server();
+  return {
+    ...rest,
+    '/v1/responses': (body, response) => {
+      const late = body.input.some(({ role }) =>
+        ['developer', 'system'].includes(role),
+      );
+      if (!late) {
+        heard.push(body);
+        return respond(body, response);
+      }
+      response.writeHead(500);
+      response.end('{"error":{"message":"System message must be first"}}');
+      return undefined;
+    },
+  };
+}
+const baseUrl = ({ args }) =>
+  JSON.parse(args.find((one) => /\.base_url=/.test(one)).split('base_url=')[1]);
+
+test('a relay is used only where late instructions are refused', async (t) => {
   const { home, work, given, tern } = rooms(t);
   place(home, OLD, everything(), { cwd: work });
-  const setting = 'include_permissions_instructions=false';
   await using(server(), async ({ url }) => {
     await tern('--endpoint', url);
-    assert.ok(!given().args.includes(setting));
+    assert.equal(baseUrl(given()), `${url}/v1`);
   });
-  const { '/v1/responses': respond, ...rest } = server();
-  await using(
-    {
-      ...rest,
-      '/v1/responses': (body, response) => {
-        if (!body.input.some(({ role }) => role === 'developer'))
-          return respond(body, response);
-        response.writeHead(500);
-        response.end('{"error":{"message":"System message must be first"}}');
-      },
-    },
-    async ({ url }) => {
-      const { output } = await tern('--endpoint', url);
-      assert.match(output, /refuses instructions after the start/);
-      assert.ok(given().args.includes(setting), output);
-    },
-  );
+  await using(strict(), async ({ url }) => {
+    const { output } = await tern('--endpoint', url);
+    assert.match(output, /refuses instructions after the start/);
+    const base = baseUrl(given());
+    assert.match(base, /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f-]{36}\/v1$/);
+    assert.notEqual(new URL(base).port, new URL(url).port);
+    // It ends with Codex.
+    await assert.rejects(fetch(`${base}/models`));
+  });
+});
+
+test('late instructions get through the relay, whoever added them', async () => {
+  const heard = [];
+  await using(strict(heard), async ({ url }) => {
+    const relay = await startRelay(url);
+    const post = (address, body) =>
+      fetch(`${address}/v1/responses`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const input = [
+      said('developer', 'Permissions'),
+      said('user', 'Tidy the shed'),
+      { type: 'function_call', call_id: 'a', name: 'ls', arguments: '{}' },
+      { type: 'function_call_output', call_id: 'a', output: 'rake' },
+      { type: 'message', role: 'system', content: 'From a hook' },
+    ];
+    try {
+      const body = { model: 'made-up-8b', instructions: 'Be kind', input };
+      assert.equal((await post(url, body)).status, 500);
+      assert.equal((await post(relay.url, body)).status, 200);
+      const [{ instructions, input: got }] = heard;
+      assert.equal(instructions, 'Be kind');
+      assert.deepEqual(got.slice(1, 4), input.slice(1, 4));
+      assert.deepEqual(
+        [got[0], got[4]].map(({ role, content }) => [role, content[0].text]),
+        [
+          ['user', '<instructions>\nPermissions\n</instructions>'],
+          ['user', '<instructions>\nFrom a hook\n</instructions>'],
+        ],
+      );
+      const models = await fetch(`${relay.url}/v1/models`);
+      assert.equal((await models.json()).object, 'list');
+      // Nobody else on this machine can guess the address.
+      const { origin } = new URL(relay.url);
+      assert.equal((await fetch(`${origin}/v1/models`)).status, 404);
+    } finally {
+      relay.stop();
+    }
+  });
 });
 
 test('read-only reaches Codex, and the model is told', (t) =>

@@ -45,10 +45,12 @@ with OpenAI's service, and not well.
 - **It gives the model instructions that fit.** Codex tells every model to edit
   with a tool that it only gives to models it knows.
   [These instructions](lib/instructions.md) name the tools that are there.
-- **It leaves out instructions that a model's template refuses.** Codex adds some
-  after the start of a conversation. Qwen 3.5's template refuses the whole
-  request then, and Codex only says that it's reconnecting. A third small request
-  shows whether that happens. If so, Codex is told not to send them.
+- **It gets instructions past a template that refuses them.** Codex adds some
+  after the start of a conversation: its own, and whatever a hook of yours says.
+  Qwen 3.5's template refuses the whole request then, and Codex only says that
+  it's reconnecting. A third small request shows whether that happens. If so,
+  Codex's requests go through a relay in this program, which passes such instructions on as
+  the user's words. It listens on this machine only, for as long as Codex runs.
 - **It sets the size of the window** from what the server says, so that Codex
   summarises in time.
 
@@ -82,8 +84,10 @@ yourself.
 - **Pictures aren't carried**, and neither are web searches.
 - **Ollama decides on the window by itself.** Codex can't ask it for more. If
   it's too small, `sesh-tern` says so, and `OLLAMA_CONTEXT_LENGTH` sets it.
-- It was run for real with Codex 0.180.0 on llama.cpp. LM Studio, Ollama and
-  vLLM were never tried, and neither was a session from real work.
+- It was run for real with Codex 0.180.0 and 0.162.1 on llama.cpp. Against LM
+  Studio, on a session from real work, another agent's one try with Qwen 3.5 9B
+  failed on instructions from a hook. The relay above answers that, and hasn't
+  been tried there yet. Ollama and vLLM were never tried.
 
 An earlier version kept a chain of rewritten summaries and talked to the model
 itself. It [did no better than a fork](benchmark/RESULTS-NEXT-STEP.md) and took
