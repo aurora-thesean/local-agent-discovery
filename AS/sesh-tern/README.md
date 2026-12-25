@@ -91,9 +91,9 @@ yourself.
   read-only, through the relay above. It wrote one paragraph where five lines
   were asked for, and nobody has checked what it said against the session. No
   coding job has been done through LM Studio. Ollama and vLLM were never tried.
-- **Two errors that did no harm there.** In that run Codex printed `failed to
-  refresh available models` twice, because it couldn't read LM Studio's list of
-  models. The answer came anyway.
+- **Two errors that did no harm there.** In that run Codex printed
+  `failed to refresh available models` twice, because it couldn't read LM
+  Studio's list of models. The answer came anyway.
 
 An earlier version kept a chain of rewritten summaries and talked to the model
 itself. It [did no better than a fork](benchmark/RESULTS-NEXT-STEP.md) and took
