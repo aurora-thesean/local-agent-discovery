@@ -1,0 +1,25 @@
+{
+  "name": "local-agent-discovery",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Find, inspect and carry the local session files that coding agents leave on your machine.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TOOLS-OF/local-agent-discovery.git"
+  },
+  "bin": {
+    "sesh-hound": "AS/sesh-hound/bin/sesh-hound.js",
+    "sesh-stork": "AS/sesh-stork/bin/sesh-stork.js"
+  },
+  "files": [
+    "AS/sesh-hound/bin",
+    "AS/sesh-hound/README.md",
+    "AS/sesh-stork/bin",
+    "AS/sesh-stork/lib",
+    "AS/sesh-stork/README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}
