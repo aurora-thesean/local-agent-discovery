@@ -17,6 +17,7 @@ function describeModel(model) {
   if (model.loaded !== null) facts.push(model.loaded ? 'loaded' : 'not loaded');
   if (model.cloud) facts.push('runs elsewhere');
   if (model.speed) facts.push(`${model.speed.written} tokens/s`);
+  if (model.history?.failed && !model.loaded) facts.push('failed to load');
   return `  ${model.id}  (${facts.join(', ')})`;
 }
 
@@ -31,7 +32,39 @@ const describeServer = (server) =>
 const describePick = ({ best, why }) =>
   `Picked ${best.id} on ${best.server.kind === 'unknown' ? 'the server' : best.server.kind} at ${best.server.url}: ${why}.`;
 
-function describeNothing({ servers, asked, refused, need }) {
+// A model would do, but nobody has allowed it to load. command: what to type
+// in front of --model.
+function describeCold({ cold, servers }, command = 'model-hound pick') {
+  const [{ model, why }, ...rest] = cold;
+  const kinds = new Set(servers.map((server) => server.kind));
+  return [
+    'No model that fits is loaded, and nothing is loaded without your say.',
+    `This one would do: ${model.id} on ${model.server.kind || 'the server'} at ${model.server.url}: ${why}.`,
+    'To load it and go on:',
+    `  ${command} --model ${JSON.stringify(model.key || model.id)}`,
+    ...(rest.length
+      ? [
+          `Others that fit: ${rest
+            .slice(0, 4)
+            .map((one) => one.model.key || one.model.id)
+            .join(
+              ', ',
+            )}${rest.length > 4 ? `, and ${rest.length - 4} more` : ''}. --load takes the first by itself.`,
+        ]
+      : []),
+    ...(kinds.has('LM Studio')
+      ? [
+          'A model that you load in LM Studio yourself is picked without asking.',
+        ]
+      : []),
+  ].join('\n');
+}
+
+function describeNothing(choice, command) {
+  const { servers, asked, refused, need, late = [] } = choice;
+  if (late.length && !servers.length)
+    return `${late.join(', ')} gave no answer in time. Something is there, but it's busy or stuck. Try again, or name it with --endpoint`;
+  if (choice.cold?.length) return describeCold(choice, command);
   if (!servers.length)
     return [
       `No model server is running here. Asked ${asked.length} ports on this machine, among them ${Object.entries(
@@ -53,6 +86,20 @@ function describeNothing({ servers, asked, refused, need }) {
     ...refused.map(({ model, why }) => `  ${model.id}: ${why}`),
   ].join('\n');
 }
+
+function describeLoad({ model, url, minutes, others = [], underway }) {
+  const start = underway
+    ? `A load of ${model} at ${url} was started a short while ago and may still be running, so this waits for it.`
+    : `Loading ${model} at ${url}.`;
+  const beside = others.length
+    ? ` Still loaded there, and sharing its memory: ${others.join(', ')}.`
+    : '';
+  return `${start} That can take many minutes. This waits up to ${minutes}.${beside}`;
+}
+const describeWait = ({ model, minutes, trouble }) =>
+  trouble
+    ? `The server reported: ${trouble}. This watches for up to a minute whether ${model} loads anyway.`
+    : `Still loading ${model}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} so far.`;
 
 // Settings from each server's documentation.
 const OPENING_UP = `Most servers only answer their own machine until they're told otherwise. On the
@@ -93,6 +140,8 @@ const describeTrust = (entry) => {
 };
 
 module.exports = {
+  describeLoad,
+  describeWait,
   OPENING_UP,
   describeNearby,
   describeTrust,

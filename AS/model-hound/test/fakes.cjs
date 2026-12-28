@@ -13,7 +13,7 @@ function serve(routes, host = '127.0.0.1', at = 0) {
       asked.push({ path: request.url, body });
       let answer = routes[request.url];
       if (typeof answer === 'function') answer = answer(body, response);
-      if (response.writableEnded) return;
+      if (response.headersSent) return;
       if (answer === undefined) {
         response.writeHead(404, { 'content-type': 'application/json' });
         return response.end('{"error":"not found"}');

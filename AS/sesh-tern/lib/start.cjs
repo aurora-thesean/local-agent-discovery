@@ -23,14 +23,15 @@ async function windowOf(target) {
   return running?.context_length || null;
 }
 
-function settings({ target, model, window }) {
+// base: where Codex sends its requests, when that isn't the server itself.
+function settings({ target, model, window, base = target.url }) {
   const text = JSON.stringify;
   const provider = `model_providers.${PROVIDER}`;
   return [
     `model=${text(model)}`,
     `model_provider=${text(PROVIDER)}`,
     `${provider}.name=${text(PROVIDER)}`,
-    `${provider}.base_url=${text(`${target.url}/v1`)}`,
+    `${provider}.base_url=${text(`${base}/v1`)}`,
     `${provider}.wire_api="responses"`,
     // A small machine can take minutes over one reply.
     `${provider}.stream_idle_timeout_ms=1800000`,

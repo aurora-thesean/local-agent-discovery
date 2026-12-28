@@ -4,9 +4,13 @@ const { request } = require('../../model-hound/lib/http.cjs');
 
 const WORDS = 'The blue folder comes first and the green one last. '.repeat(4);
 
-const body = (model, words) => ({
+const body = (model, words, later) => ({
   model,
+  instructions: 'You work with files.',
   input: [
+    ...(later
+      ? [{ type: 'message', role: 'developer', content: 'Keep to the folder.' }]
+      : []),
     { type: 'message', role: 'user', content: 'Look at the folder.' },
     ...(words
       ? [
@@ -29,6 +33,9 @@ const body = (model, words) => ({
       role: 'assistant',
       content: [{ type: 'output_text', text: 'There is one file.' }],
     },
+    ...(later
+      ? [{ type: 'message', role: 'developer', content: 'Keep it short.' }]
+      : []),
     { type: 'message', role: 'user', content: 'Say ok.' },
   ],
   tools: [
@@ -47,6 +54,16 @@ const body = (model, words) => ({
   stream: false,
 });
 
+// Codex adds instructions of its own after the start of a conversation. Some
+// chat templates, Qwen 3.5's among them, refuse everything when they see one.
+async function takesLaterInstructions({ url, model }) {
+  const { status, json } = await request(`${url}/v1/responses`, {
+    body: body(model, '', true),
+    timeout: 10 * 60 * 1000,
+  });
+  return status >= 200 && status < 300 && !json?.error;
+}
+
 // Do the words an agent says next to a tool call reach the model? If they do,
 // the server counts more tokens with them than without.
 async function probe({ url, model }) {
@@ -63,7 +80,7 @@ async function probe({ url, model }) {
       throw new Error(
         `The server at ${url} didn't answer a small test request`,
       );
-    if (status >= 300)
+    if (status >= 300 || json?.error)
       throw new Error(
         `The server at ${url} refused a small test request: ${json?.error?.message || json?.error || status}`,
       );
@@ -71,8 +88,10 @@ async function probe({ url, model }) {
   };
   const without = await count('');
   const having = await count(WORDS);
-  if (!without || !having) return { wordsReach: null };
-  return { wordsReach: having - without > 20 };
+  return {
+    wordsReach: without && having ? having - without > 20 : null,
+    laterInstructions: await takesLaterInstructions({ url, model }),
+  };
 }
 
 module.exports = { probe };

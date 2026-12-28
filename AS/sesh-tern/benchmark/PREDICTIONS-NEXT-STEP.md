@@ -201,3 +201,45 @@ Expected, out of 8: **roomy** 4, **list** 5, **notes** 5. The model misses small
 details when it isn't looking for them, and both ways tell it to look. A gain of
 three or more counts as help, one or two as nothing shown. **notes** should
 take a little longer than **roomy** and no more than half as long again.
+
+That test stopped after five jobs, before **notes** had done the fifth and with
+no gain in sight. The machine is used for the next test instead.
+
+## The same jobs with a model in real use
+
+Written on 2026-12-24, before any answer. The human who runs this swarm has never
+got gpt-oss to load, and mostly runs Qwen 3.5 9B, a Qwen mixture of experts, or
+GLM 4.7 Flash. So the 9B, at 4 bits, gets the eight jobs in two ways:
+
+- **rules**: a new session with the three rules written out.
+- **command**: `sesh-tern` as it is now, given the log as Codex left it.
+
+It runs on llama-server with the model's own chat template, thinking on, and the
+settings that its makers give for precise coding: temperature 0.6, top_p 0.95,
+top_k 20. The template refuses instructions after the start, so both ways run
+with those left out. A job is stopped after 45 minutes.
+
+Expected, out of 8: **rules** 6, **command** 3. The 9B is weaker at code than the
+20B, and its template keeps the agent's own words. On this machine it writes
+about 4 tokens a second, less than half of what the 20B did, so a job should take
+10 to 20 minutes. If **rules** finishes fewer than 4, the model is the limit, and
+no way of carrying a session over will help.
+
+## Saying again what was said
+
+Written on 2026-12-24, after the eight jobs above and before any answer to this.
+**rules** finished 7 of 8 and **command** 4 of 8. All four failures lost what the
+agent had settled, one sentence among pages of printed files. The user's rules
+survived but for one.
+
+So one more way was added, which needs no model: **recap** is **command**, with
+what the user and the agent said put once more beside the next step, word for
+word and without anything that commands printed, up to about 2,000 tokens and the
+newest kept. It picks nothing out.
+
+Expected, out of 8: 6. Seven or more counts as help, by the same measure as
+before, a gain of three. **The made-up sessions suit this idea**: the agent says
+little in them, so everything fits. In long real sessions the oldest part drops
+out, and this test can't show how much that costs.
+
+It was stopped after four jobs, when two had failed and seven was out of reach.

@@ -1,24 +1,18 @@
 // Looks for model servers on the local network, and tells networks and
 // machines apart.
 const crypto = require('node:crypto');
-const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const { identify } = require('./identify.cjs');
 const { KNOWN } = require('./ports.cjs');
+const { run } = require('./run.cjs');
 
 // Networks that only exist inside this machine, made by containers and
 // virtual machines.
 const INSIDE =
   /^(docker|br-|veth|virbr|vmnet|vboxnet|podman|cni|lxc)|WSL|Hyper-V|VirtualBox|VMware/i;
 
-const run = (program, args) =>
-  new Promise((resolve) =>
-    execFile(program, args, { timeout: 5000, windowsHide: true }, (_, output) =>
-      resolve(output || ''),
-    ),
-  );
 const read = (file) => {
   try {
     return fs.readFileSync(file, 'utf8');
@@ -49,11 +43,24 @@ function tidyMac(text) {
 }
 
 // What this machine has noted of its neighbours: address to hardware address.
-async function neighbours() {
+// Asking can take seconds on Windows, so it's asked once, and again only when
+// an address that must be there by now is missing.
+let noted;
+async function neighbours(...expected) {
+  const known = await (noted ??= readNeighbours());
+  if (expected.every((one) => known.has(one))) return known;
+  return (noted = readNeighbours({ fresh: true }));
+}
+
+async function readNeighbours(options) {
   const text =
     process.platform === 'linux'
       ? read('/proc/net/arp')
-      : await run('arp', process.platform === 'win32' ? ['-a'] : ['-an']);
+      : await run(
+          'arp',
+          process.platform === 'win32' ? ['-a'] : ['-an'],
+          options,
+        );
   const found = new Map();
   for (const line of text.split('\n')) {
     const address = /\b(\d{1,3}(?:\.\d{1,3}){3})\b/.exec(line)?.[1];
@@ -99,7 +106,7 @@ async function networks() {
   const strangers = routers.filter((one) => !known.has(one));
   if (strangers.length) {
     await Promise.all(strangers.map((one) => answers(one, 80, 1000)));
-    known = await neighbours();
+    known = await neighbours(...strangers);
   }
   return Object.entries(os.networkInterfaces())
     .filter(([name]) => !INSIDE.test(name))
@@ -167,7 +174,7 @@ async function inTurns(items, atOnce, work) {
 }
 
 // Asks the usual ports of every address nearby for a list of models.
-async function look(network, { ports, timeout = 500, atOnce = 128 } = {}) {
+async function look(network, { ports, timeout = 1500, atOnce = 256 } = {}) {
   const doors = addressesOn(network).flatMap((host) =>
     (ports || Object.keys(KNOWN).map(Number)).map((port) => ({ host, port })),
   );
@@ -179,12 +186,14 @@ async function look(network, { ports, timeout = 500, atOnce = 128 } = {}) {
   const servers = await Promise.all(
     open.map(async ({ host, port }) => {
       const server = await identify(`http://${host}:${port}`, {
-        timeout: 3000,
+        timeout: 10000,
       });
       return server && { ...server, local: false, host, port };
     }),
   );
-  const macs = await neighbours();
+  const macs = await neighbours(
+    ...servers.filter(Boolean).map((server) => server.host),
+  );
   return servers
     .filter(Boolean)
     .map((server) => ({ ...server, mac: macs.get(server.host) || null }))

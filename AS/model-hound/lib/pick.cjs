@@ -27,6 +27,9 @@ function unfit(model, need) {
   if (model.type === 'other') return "it isn't a chat model";
   // Whoever names a model has decided the rest.
   if (need.named) return null;
+  const { failed } = model.history || {};
+  if (failed && !model.loaded)
+    return `it didn't load there on ${failed.at.slice(0, 10)}: ${failed.why}`;
   if (model.cloud)
     return 'its server would send the text on to another company or machine';
   if (need.tools && model.tools === false) return "it can't call tools";
@@ -38,14 +41,31 @@ function unfit(model, need) {
   return null;
 }
 
+// Loading takes memory from whatever else runs there, and can fail. So a model
+// that isn't loaded, or whose server doesn't say, waits until somebody names it
+// or allows loading.
+const isReady = (model, need) =>
+  model.loaded === true || Boolean(need.named || need.load);
+
+const hasWorked = (model) =>
+  Boolean(model.speed || model.history?.worked || model.loaded);
+
+// Another machine's memory isn't known. There the largest model that never ran
+// is the worst guess, so the smaller one goes first.
+const sizeRank = (model) =>
+  hasWorked(model) || model.server.local
+    ? tier(model.billions)
+    : -tier(model.billions);
+
 // Earlier entries matter more. Higher is better.
 const rank = (model, need) => [
+  Number(model.loaded === true),
   need.tools ? Number(model.tools === true) : 0,
   Number(!(model.billions < SMALL)),
   Number(!(contextOf(model) < need.context)),
   Number(!(model.speed?.written < SLOW)),
-  tier(model.billions),
-  Number(model.loaded === true),
+  Number(hasWorked(model)),
+  sizeRank(model),
   model.speed?.written || 0,
   model.billions || 0,
 ];
@@ -69,6 +89,10 @@ function reasons(model, need) {
     parts.push('its server sends the text on to another company or machine');
   if (model.loaded) parts.push('already loaded');
   if (model.loaded === false) parts.push('has to load first');
+  if (model.loaded === null)
+    parts.push("its server doesn't say if it's loaded");
+  if (!hasWorked(model) && !model.server.local)
+    parts.push("that machine's memory isn't known");
   parts.push(
     model.speed
       ? `wrote ${model.speed.written} tokens a second when last timed`
@@ -103,11 +127,16 @@ function pick(servers, wanted = {}) {
       return at < 0 ? 0 : b.order[at] - a.order[at];
     })
     .map(({ model }) => model);
-  const [best] = ranked;
+  const ready = ranked.filter((model) => isReady(model, need));
+  const [best] = ready;
   return {
     best: best || null,
     why: best ? reasons(best, need) : null,
-    others: ranked.slice(1),
+    others: ready.slice(1),
+    // What would do if somebody allowed it to load, best first.
+    cold: ranked
+      .filter((model) => !ready.includes(model))
+      .map((model) => ({ model, why: reasons(model, need) })),
     refused,
     need,
   };
