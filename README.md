@@ -2,7 +2,11 @@
 
 Command-line tools for the session files that coding agents leave on your own
 machine. They read what Claude Code, Codex and VS Code Copilot Chat already
-wrote to disk. Discovery is read-only and nothing is uploaded.
+wrote to disk. Finding sessions is read-only and uploads nothing.
+
+One step does go online. After `sesh-stork` delivers a session, it starts
+`claude` on that session to check that it opens. That sends the session to your
+model provider and uses your quota. Add `--no-verify` to skip the check.
 
 ## Try it
 
@@ -41,10 +45,13 @@ and side effects in their respective directories. The conceptual procedure
 belongs in
 [SKILL-OF/local-agent-discovery](https://github.com/SKILL-OF/local-agent-discovery).
 
+`sesh-falcon` and the `activate` step of `sesh-beaver` also start an agent, so
+they go online too.
+
 | Tool | What it does | Install |
 |---|---|---|
 | [sesh-hound](AS/sesh-hound/README.md) | Finds the sessions started from a folder | Command above |
-| [sesh-stork](AS/sesh-stork/README.md) | Puts a session file where Claude Code looks for it, then checks that it starts | Command above |
+| [sesh-stork](AS/sesh-stork/README.md) | Puts a session file where Claude Code looks for it, then starts it there as a check, unless you add `--no-verify` | Command above |
 | [sesh-falcon](AS/sesh-falcon/README.md) | Launches a session with every setting stated | From a clone |
 | [sesh-bee](AS/sesh-bee/README.md) | Turns a Claude Code session into readable Markdown | From a clone |
 
