@@ -1,7 +1,8 @@
 # 🦅 sesh-falcon
 
-Launch a session with every required parameter enforced explicitly — no
-silent defaults, across both Claude Code and Codex.
+Launch a session with every required parameter explicit, across both Claude
+Code and Codex. What the session's own log settles is read from it and printed.
+What it can't settle has to be said.
 
 ## The problem
 
@@ -35,8 +36,8 @@ npm install -g .          # from inside this folder
 ```bash
 sesh-falcon --preflight --config <expected-components.json>
 
-sesh-falcon --session <id-or-path> --cwd <folder> --model <model> \
-            (--skip-permissions | --no-skip-permissions) \
+sesh-falcon (--skip-permissions | --no-skip-permissions) \
+            [--session <id-or-path>] [--model <model>] [--cwd <folder>] \
             [--harness claude-code|codex] [--dry-run] [--json]
 ```
 
@@ -45,12 +46,18 @@ paths, digests, and optional cached Git provenance, emits one JSON diagnostic,
 and returns before loading the session-launch API or invoking a launch process.
 Git provenance is explicitly `UNKNOWN` rather than spawning Git. It does not
 claim remote freshness. `MATCH` exits 0, other comparison states
-exit 1, and configuration/read errors exit 2. The existing launch route and
-its required arguments are unchanged.
+exit 1, and configuration/read errors exit 2.
 
-There is deliberately no default for `--model` or the permission-mode
-flags. Omitting them is an error, not a fallback — the three failure modes
-above are worse than forcing the caller to decide every time.
+Without `--session` it takes the newest session from this folder. The folder and
+the harness come from the session's log.
+
+- **`--model` on Codex** defaults to the model that the session last used. That
+  is the one that doesn't fork the thread.
+- **`--model` on Claude Code** has no default. The log names the model but not
+  how large its context window was, so the second failure above can't be ruled
+  out from it.
+- **The permission mode** has no default anywhere. How much an agent may do is
+  for the caller to decide, not for a launcher.
 
 ## What it actually does
 

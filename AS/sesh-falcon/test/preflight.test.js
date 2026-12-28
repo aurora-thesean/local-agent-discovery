@@ -12,7 +12,7 @@ const digest = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex'
 
 test('parses explicit offline preflight route', () => {
   assert.deepEqual(parseArgs(['--preflight', '--config', 'expected.json']), {
-    harness: 'claude-code', dryRun: false, preflight: true, config: 'expected.json'
+    dryRun: false, preflight: true, config: 'expected.json'
   });
 });
 

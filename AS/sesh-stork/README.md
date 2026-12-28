@@ -22,11 +22,14 @@ npm install -g .          # from inside this folder
 ## Use
 
 ```bash
-sesh-stork --session <finished-session-file> \
-           --cwd <destination-folder> \
-           --session-id <id>
+sesh-stork <finished-session-file>
+           [--cwd <destination-folder>] [--session-id <id>]
            [--to-harness claude-code] [--no-verify] [--json]
 ```
+
+The file says its own id, folder and harness, so none of them has to be typed.
+When its folder isn't on this machine, the current folder is used. What was used
+is printed.
 
 `--session` is delivered as-is — sesh-stork doesn't inspect or care how many
 compaction chambers it contains, from a completely fresh zero-history session

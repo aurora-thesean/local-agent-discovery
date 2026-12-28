@@ -1,7 +1,7 @@
 {
   "name": "sesh-falcon",
   "version": "1.0.0",
-  "description": "Launch a session with every required parameter (model, cwd, permission mode) enforced explicitly - no silent defaults across Claude Code and Codex.",
+  "description": "Launch a session with every required parameter (model, cwd, permission mode) explicit across Claude Code and Codex, read from the session's own log where the log settles it.",
   "bin": {
     "sesh-falcon": "./bin/sesh-falcon.js"
   },

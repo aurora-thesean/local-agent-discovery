@@ -12,6 +12,7 @@
 
 import * as fs from 'fs';
 import * as readline from 'readline';
+import sessionFacts from '../../lib/session-facts.js';
 
 async function slurpTurns(jsonlPath, options = {}) {
   const turns = [];
@@ -40,11 +41,20 @@ async function slurpTurns(jsonlPath, options = {}) {
   return turns;
 }
 
-function extractTurn(record) {
+// Claude Code keeps what was said in message.content, as text or as a list of
+// parts. Only the text parts are dialogue.
+function textOf(record) {
+  const content = record.message?.content ?? record.content;
+  if (!Array.isArray(content)) return content;
+  return content.filter((part) => part.type === 'text').map((part) => part.text).join('\n');
+}
+
+function extractTurn(original) {
   // Skip non-dialogue records
-  if (!record.type || record.type === 'tool-use' || record.type === 'tool-result') {
+  if (!original.type || original.type === 'tool-use' || original.type === 'tool-result') {
     return null;
   }
+  const record = { ...original, content: textOf(original), model: original.model || original.message?.model };
 
   // Extract user messages
   if (record.type === 'user-message' || record.type === 'user' || !record.type.startsWith('assistant')) {
@@ -91,7 +101,13 @@ function splatToMarkdown(turns, options = {}) {
 }
 
 async function main() {
-  const jsonlPath = process.argv[2] || 'C:\\Users\\victorb\\.claude\\projects\\C--Users-victorb\\e4044d15-130d-4593-9ad8-d37a48525f5f.jsonl';
+  const session = sessionFacts.findSession(process.argv[2], process.cwd(), ['claude-code']);
+  if (!session) {
+    throw new Error(process.argv[2]
+      ? `No Claude Code session ${process.argv[2]}`
+      : 'No Claude Code session from this folder. Name one by its file or id');
+  }
+  const jsonlPath = session.file;
   const outputPath = process.argv[3] || './microfiche-output.md';
   const maxLines = process.argv[4] ? parseInt(process.argv[4]) : null;
 
@@ -107,4 +123,7 @@ async function main() {
   console.log(`Last turn: ${turns[turns.length-1]?.speaker} at ${turns[turns.length-1]?.timestamp}`);
 }
 
-main().catch(console.error);
+main().catch((error) => {
+  console.error(`sesh-bee: ${error.message}`);
+  process.exitCode = 1;
+});
