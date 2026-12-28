@@ -21,6 +21,16 @@ jobs:
       - name: Behavioral, schema and installed-package acceptance
         shell: pwsh
         run: ./scripts/validate-transfer-tools.ps1 -OutputRoot (Join-Path $env:RUNNER_TEMP 'sesh-validation')
+      - name: Find model servers and pick a model (stand-in servers)
+        run: npm --prefix AS/model-hound test
+      - name: Install from the repository root as a stranger would
+        shell: bash
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          npm install --prefix "$RUNNER_TEMP/stranger" "$RUNNER_TEMP"/local-agent-discovery-*.tgz
+          for tool in model-hound sesh-hound sesh-stork; do
+            "$RUNNER_TEMP/stranger/node_modules/.bin/$tool" --help
+          done
       - name: Registered standalone operation checks (Node 24)
         if: matrix.node == 24
         run: |
