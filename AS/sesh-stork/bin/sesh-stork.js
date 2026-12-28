@@ -8,7 +8,7 @@
 // decided upstream by tools like sesh-nautilus/sesh-vulture; sesh-stork's
 // only job is "place it correctly, confirm it's alive."
 const path = require('path');
-const { createSessionDelivery } = require('../lib/session-delivery.js');
+const { createSessionDelivery, resolveProjectFolder } = require('../lib/session-delivery.js');
 
 function parseArgs(argv) {
   const args = { toHarness: 'claude-code', verify: true };
@@ -51,11 +51,12 @@ async function main() {
   }
 
   const delivery = createSessionDelivery(args.toHarness);
-  const destFile = await delivery.deliver(path.resolve(args.session), args.cwd, args.sessionId);
+  const cwd = resolveProjectFolder(args.cwd);
+  const destFile = await delivery.deliver(path.resolve(args.session), cwd, args.sessionId);
 
   let bootResult = null;
   if (args.verify) {
-    bootResult = await delivery.verifyBoot(destFile, args.cwd);
+    bootResult = await delivery.verifyBoot(destFile, cwd);
   }
 
   if (args.json) {

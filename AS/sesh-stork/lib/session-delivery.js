@@ -11,6 +11,19 @@ function homeDir() {
   return process.env.USERPROFILE || process.env.HOME || os.homedir();
 }
 
+// Turns a folder as someone typed it into the one the harness will see when it
+// starts there: a full path, no trailing separator, symlinks followed. A
+// folder that doesn't exist yet can only be made into a full path.
+function resolveProjectFolder(folder) {
+  const full = path.resolve(folder);
+  try {
+    return fs.realpathSync(full);
+  } catch (e) {
+    if (e.code === 'ENOENT') return full;
+    throw e;
+  }
+}
+
 class SessionDelivery {
   // Returns the on-disk directory this harness would use for a given cwd.
   computeDestinationDir(cwd) { throw new Error('impl'); }
@@ -32,8 +45,12 @@ class ClaudeSessionDelivery extends SessionDelivery {
   // folder: exactly '-' + every non-alphanumeric character replaced with
   // '-'. The leading '-' is not part of the replace pass itself — Claude
   // POSIX-ifies the path (implicit leading separator) before slugging it.
+  // On Linux and macOS the path already starts with that separator, so the
+  // replace pass supplies the '-' and adding another names a folder Claude
+  // Code never reads (Claude Code 2.1.357 keeps /home/user in -home-user).
   _slugForCwd(cwd) {
-    return '-' + cwd.replace(/[^a-zA-Z0-9]/g, '-');
+    const slug = cwd.replace(/[^a-zA-Z0-9]/g, '-');
+    return cwd.startsWith('/') ? slug : '-' + slug;
   }
 
   computeDestinationDir(cwd) {
@@ -81,4 +98,4 @@ function createSessionDelivery(harness, opts = {}) {
   }
 }
 
-module.exports = { SessionDelivery, ClaudeSessionDelivery, createSessionDelivery };
+module.exports = { SessionDelivery, ClaudeSessionDelivery, createSessionDelivery, resolveProjectFolder };
