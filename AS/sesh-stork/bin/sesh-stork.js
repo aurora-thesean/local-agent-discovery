@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readSessionFacts } = require('../lib/session-facts.js');
-const { createSessionDelivery } = require('../lib/session-delivery.js');
+const { createSessionDelivery, resolveProjectFolder } = require('../lib/session-delivery.js');
 
 function parseArgs(argv) {
   const args = { verify: true };
@@ -61,7 +61,9 @@ async function main() {
   if (!sessionId) throw new Error(`${session} names no session id. Give one with --session-id`);
   if (facts.sessionId && facts.sessionId !== sessionId)
     throw new Error(`--session-id is ${sessionId}, but the file says ${facts.sessionId}`);
-  const cwd = path.resolve(args.cwd || (facts.cwd && fs.existsSync(facts.cwd) ? facts.cwd : '.'));
+  const cwd = resolveProjectFolder(
+    args.cwd || (facts.cwd && fs.existsSync(facts.cwd) ? facts.cwd : '.'),
+  );
   const toHarness = args.toHarness || facts.harness || 'claude-code';
 
   const delivery = createSessionDelivery(toHarness);
