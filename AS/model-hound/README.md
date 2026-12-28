@@ -41,12 +41,52 @@ const { text, speed } = await createChat(target)([
 ]);
 ```
 
+## Use a model on another computer
+
+A laptop can use the models of a desktop on the same network.
+
+```bash
+model-hound network
+```
+
+The first time on each network, it asks whether it may look. It then knocks on
+four ports of each address nearby and shows every model server it finds. Pick
+one, and say for how long you trust it: one job, a day, or always. From then on
+it counts like a server on your own machine, and `model-hound` picks from both.
+
+Without a person at the terminal, nothing is asked. What was found is listed as
+not trusted yet, with the command that trusts it:
+
+```bash
+model-hound network --look                          # allow looking, and look
+model-hound trust 192.168.1.20:1234 --once          # or --for 8h, or --always
+model-hound trusted
+model-hound forget 192.168.1.20:1234                # or: forget all
+```
+
+Nothing found? Most servers answer only their own machine until they're told
+otherwise. `model-hound network` prints the setting for each. The
+documentation read for LM Studio, Ollama and vLLM, and llama.cpp's source, show
+no way for them to announce themselves, so it has to go and look.
+
+### What trust means here
+
+It's tied to the network, the server machine's hardware address and the port.
+When the router gives the desktop a new address, trust holds. On another
+network, for another machine at the same address or on another port, it doesn't.
+
+It doesn't protect against somebody on the same network who copies the
+desktop's hardware address, and what's sent isn't encrypted. On Wi-Fi that you
+share with strangers, that matters. `--endpoint` skips all of this: naming an
+address yourself is taken as trust for that one time.
+
 ## Where it looks
 
-On this machine only: the usual ports of LM Studio (1234), Ollama (11434), vLLM
+On this machine: the usual ports of LM Studio (1234), Ollama (11434), vLLM
 (8000) and llama.cpp (8080), then every other port that something here is
 listening on. It asks each one for its list of models. Anything that doesn't
-answer like a model server is left out.
+answer like a model server is left out. On a network, only the four usual ports,
+and in a large network only the 256 addresses around this machine's own.
 
 ## How it picks
 
@@ -75,14 +115,14 @@ the size that the job needs.
 
 ## What each server tells
 
-| | Loaded | Tokens | Tools | Parameters |
-|---|---|---|---|---|
-| LM Studio 0.4 and later | yes | yes | yes | yes |
-| LM Studio before that | yes | longest only | no | from the name |
-| Ollama | yes | yes | yes | yes |
-| llama.cpp | yes | yes | yes | yes |
-| vLLM | always loaded | yes | no | from the name |
-| Any other | no | no | no | from the name |
+|                         | Loaded        | Tokens       | Tools | Parameters    |
+| ----------------------- | ------------- | ------------ | ----- | ------------- |
+| LM Studio 0.4 and later | yes           | yes          | yes   | yes           |
+| LM Studio before that   | yes           | longest only | no    | from the name |
+| Ollama                  | yes           | yes          | yes   | yes           |
+| llama.cpp               | yes           | yes          | yes   | yes           |
+| vLLM                    | always loaded | yes          | no    | from the name |
+| Any other               | no            | no           | no    | from the name |
 
 What a server doesn't tell is shown as unknown, never guessed.
 
@@ -93,10 +133,15 @@ and vLLM only on stand-ins** built from LM Studio's documentation and vLLM's
 source. Finding servers on unusual ports was run for real on Linux and Windows,
 in this repository's automated tests, and never on a Mac.
 
+Network discovery and trust were tried on three separate machines that exist only
+inside one Linux computer, with stand-in servers. **They haven't been tried
+between two real computers, or from Windows or a Mac.**
+
 ## What it keeps
 
 `speed.json` in `~/.local/state/model-hound`, or in `%LOCALAPPDATA%\model-hound`
-on Windows: addresses, model names and speeds. No text.
+on Windows: addresses, model names and speeds. No text. `trust.json` beside it
+holds the networks you allowed and the servers you trust.
 
 ## License
 

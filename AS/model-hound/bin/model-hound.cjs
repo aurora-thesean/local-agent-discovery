@@ -3,16 +3,31 @@
 const { parseArgs } = require('node:util');
 const { choose, createChat } = require('../lib/index.cjs');
 const {
+  describeNearby,
   describeNothing,
   describePick,
   describeServer,
+  trustCommand,
 } = require('../lib/explain.cjs');
+
+const {
+  forgetOne,
+  listTrusted,
+  lookAround,
+  trustOne,
+  untrustedNearby,
+} = require('../lib/nearby.cjs');
 
 const HELP = `model-hound: find the model servers that are running, and pick a model
 
 Usage:
   model-hound          Lists every server and model found, and the one it picks
   model-hound pick     Prints only the pick
+  model-hound network  Looks for servers on the network this machine is on, and
+                       offers to trust them
+  model-hound trust <host:port> --once | --for 8h | --always
+  model-hound trusted  Lists the servers that are trusted
+  model-hound forget <host:port> | all
   model-hound time     Times the pick on a short made-up text, and remembers it
 
 What the job needs:
@@ -25,9 +40,12 @@ Your own choice wins:
 
   --json               Machine-readable output
 
-It looks on this machine only: at the usual ports of LM Studio, Ollama, vLLM and
-llama.cpp, and at every other port something here is listening on. It asks each
-for its list of models and sends nothing else.
+On this machine it asks the usual ports of LM Studio, Ollama, vLLM and llama.cpp,
+and every other port something here is listening on, for a list of models.
+
+On a network it asks only the usual ports, and only after somebody has allowed
+it once for that network. --look allows it without a question, --no-look turns
+it down. A server found there is picked only once it's trusted.
 
 Exit code 1 means that nothing fits.`;
 
@@ -50,12 +68,28 @@ async function main(argv) {
       tools: { type: 'boolean', default: false },
       endpoint: { type: 'string' },
       model: { type: 'string' },
+      look: { type: 'boolean' },
+      'no-look': { type: 'boolean', default: false },
+      once: { type: 'boolean', default: false },
+      always: { type: 'boolean', default: false },
+      for: { type: 'string' },
       json: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
   const [command = 'list'] = positionals;
   if (values.help) return console.log(HELP);
+  const [, address] = positionals;
+  const person = Boolean(process.stdin.isTTY && process.stderr.isTTY);
+  if (command === 'trust')
+    return trustOne(address, { ...values, time: values.for });
+  if (command === 'trusted') return listTrusted(values);
+  if (command === 'forget') return forgetOne(address);
+  if (command === 'network') {
+    const look = values['no-look'] ? false : values.look;
+    if (!(await lookAround({ ...values, look, person }))) process.exitCode = 1;
+    return undefined;
+  }
   if (!['list', 'pick', 'time'].includes(command))
     throw new Error(`Unknown command: ${command}. Try --help`);
   const context = Number(values.context);
@@ -64,6 +98,12 @@ async function main(argv) {
   const { endpoint, model, tools } = values;
   const choice = await choose({ endpoint, model, context, tools });
   const { best, why, target, servers, asked, refused } = choice;
+  // Whoever wants the whole picture, or got nothing, hears about servers
+  // nearby as well.
+  const nearby =
+    !endpoint && (command === 'list' || !best)
+      ? await untrustedNearby({ person: person && !values.json })
+      : { servers: [], unasked: [] };
   let speed;
   if (command === 'time' && best) {
     const ask = createChat(target, { maxTokens: 100 });
@@ -96,6 +136,11 @@ async function main(argv) {
             why: reason,
           })),
           ports_asked: asked.length,
+          not_trusted_yet: nearby.servers.map(({ network, ...server }) => ({
+            ...server,
+            to_trust: trustCommand(server),
+          })),
+          networks_not_looked_on: nearby.unasked.map(({ range }) => range),
         },
         null,
         2,
@@ -103,8 +148,11 @@ async function main(argv) {
     );
   if (command === 'list' && servers.length)
     console.log(`${servers.map(describeServer).join('\n\n')}\n`);
-  if (!best) return console.error(describeNothing(choice));
-  console.log(describePick(choice));
+  if (best) console.log(describePick(choice));
+  else console.error(describeNothing(choice));
+  const notes = describeNearby(nearby);
+  if (notes) console.error(`\n${notes}`);
+  if (!best) return;
   if (speed)
     console.log(
       `Timed now: reads ${Math.round(speed.read)} and writes ${speed.written.toFixed(1)} tokens a second.`,
